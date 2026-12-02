@@ -1736,9 +1736,8 @@ function scheduleSection(root) {
 					E('div', {}, '下次唤醒'),
 					E('div', {}, '状态'),
 					E('div', { 'class': 'right-align' }, '操作')
-				]),
-				g.items.map(function(s) { return scheduleRow(s, root); })
-			])
+				])
+			].concat(g.items.map(function(s) { return scheduleRow(s, root); })))
 		]);
 	});
 
