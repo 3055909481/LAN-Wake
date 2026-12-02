@@ -1,0 +1,77 @@
+name: Build and Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/schedule-center
+    paths:
+      - Makefile
+      - root/**
+      - htdocs/**
+      - po/**
+      - .github/workflows/build-release.yml
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Stage package feed
+        run: |
+          mkdir -p "$RUNNER_TEMP/feed/luci-app-lan-wake"
+          rsync -a --exclude='.git' --exclude='dist' --exclude='.ipk-build-*' \
+            "$GITHUB_WORKSPACE/" "$RUNNER_TEMP/feed/luci-app-lan-wake/"
+
+      - name: Build with OpenWrt SDK
+        uses: openwrt/gh-action-sdk@main
+        env:
+          ARCH: x86_64-24.10.0
+          FEED_DIR: ${{ runner.temp }}/feed
+          PACKAGES: luci-app-lan-wake
+          NO_REFRESH_CHECK: 1
+          NO_SHFMT_CHECK: 1
+
+      - name: Collect packages
+        run: |
+          mkdir -p release
+          find "$GITHUB_WORKSPACE" -path '*/bin/packages/*' -name '*.ipk' -exec cp -v {} release/ \;
+          cd release
+          sha256sum *.ipk > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lan-wake-ipk
+          path: release/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: lan-wake-ipk
+          path: release
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.2.0
+          name: LAN-Wake 1.2.0 - 定时任务中心
+          body_path: docs/release-1.2.0.md
+          files: |
+            release/*.ipk
+            release/SHA256SUMS
+          fail_on_unmatched_files: true
