@@ -12,6 +12,10 @@ SCAN_DIR="$RUNDIR/scans"
 CRON_FILE="/etc/crontabs/root"
 SCHEDULE_BEGIN="# lan-wake schedule begin"
 SCHEDULE_END="# lan-wake schedule end"
+CRON_BEGIN="# lan-wake scheduler begin"
+CRON_END="# lan-wake scheduler end"
+SCHED_LOG="$RUNDIR/schedule.log"
+SCHEDULER="/usr/libexec/lan-wake-scheduler"
 
 ok() {
 	json_init
@@ -108,6 +112,37 @@ valid_schedule_days() {
 		IFS=,
 	done
 	IFS="$oldifs"
+	return 0
+}
+
+valid_date_ymd() {
+	printf '%s' "$1" | grep -Eq '^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+}
+
+valid_mode() {
+	case "$1" in
+		repeat|once) return 0 ;;
+	esac
+	return 1
+}
+
+valid_retry_count() {
+	printf '%s' "$1" | grep -Eq '^[0-3]$'
+}
+
+valid_interval_sec() {
+	valid_port "$1" || return 1
+	[ "$1" -ge 10 ] && [ "$1" -le 600 ]
+}
+
+valid_verify_timeout() {
+	valid_port "$1" || return 1
+	[ "$1" -ge 30 ] && [ "$1" -le 3600 ]
+}
+
+valid_name_len() {
+	[ -n "$1" ] || return 1
+	[ "$(printf '%s' "$1" | wc -m)" -le 40 ] 2>/dev/null || return 1
 	return 0
 }
 
@@ -325,7 +360,7 @@ update_vendor_cache() {
 	lock="$RUNDIR/vendor-update.lock"
 	(
 		mkdir "$lock" 2>/dev/null || exit 0
-		trap 'rmdir "$lock" 2>/dev/null' EXIT INT TERM
+		trap 'rm -rf "$lock" 2>/dev/null' EXIT INT TERM
 		"$VENDOR_UPDATER" >/dev/null 2>&1 || true
 	) >/dev/null 2>&1 &
 }
@@ -529,7 +564,7 @@ add_device() {
 	uci -q set "$CONFIG.$sid=device"
 	set_device_options "$sid"
 	commit_cfg
-	refresh_schedule_cron || fail "刷新定时唤醒任务失败"
+	apply_schedule_cron || fail "刷新定时唤醒任务失败"
 	ok "设备已添加" "json_add_string id '$sid'"
 }
 
@@ -541,7 +576,7 @@ update_device() {
 	validate_device_input 1
 	set_device_options "$id"
 	commit_cfg
-	refresh_schedule_cron || fail "刷新定时唤醒任务失败"
+	apply_schedule_cron || fail "刷新定时唤醒任务失败"
 	ok "设备已更新" "json_add_string id '$id'"
 }
 
@@ -552,7 +587,7 @@ delete_device() {
 	section_exists "$id" || fail "设备不存在"
 	uci -q delete "$CONFIG.$id"
 	commit_cfg
-	refresh_schedule_cron || fail "刷新定时唤醒任务失败"
+	apply_schedule_cron || fail "刷新定时唤醒任务失败"
 	ok "设备已删除"
 }
 
@@ -573,75 +608,95 @@ update_order() {
 	ok "排序已保存"
 }
 
-cron_dow_for_device() {
-	local repeat="$1" days="$2" oldifs d out
-	case "$repeat" in
-		daily|"") printf '%s\n' "*" ;;
-		workday) printf '%s\n' "1-5" ;;
-		weekend) printf '%s\n' "6,0" ;;
-		custom)
-			oldifs="$IFS"
-			IFS=,
-			out=""
-			for d in $days; do
-				[ "$d" = "7" ] && d="0"
-				case "$d" in
-					0|1|2|3|4|5|6)
-						[ -n "$out" ] && out="$out,"
-						out="$out$d"
-					;;
-				esac
-			done
-			IFS="$oldifs"
-			[ -n "$out" ] && printf '%s\n' "$out" || printf '%s\n' "*"
-		;;
-		*) printf '%s\n' "*" ;;
-	esac
-}
-
-append_schedule_cron_line() {
-	local s="$1" file="$2" enabled time repeat days hour minute dow
-	enabled="$(uci -q get "$CONFIG.$s.schedule_enabled")"
-	[ "$enabled" = "1" ] || return 0
-	[ "$(uci -q get "$CONFIG.$s.enabled")" = "0" ] && return 0
-	time="$(uci -q get "$CONFIG.$s.schedule_time")"
-	repeat="$(uci -q get "$CONFIG.$s.schedule_repeat")"
-	days="$(uci -q get "$CONFIG.$s.schedule_days")"
-	valid_time_hhmm "$time" || return 0
-	[ -n "$repeat" ] || repeat="daily"
-	valid_schedule_repeat "$repeat" || repeat="daily"
-	if [ "$repeat" = "custom" ] && ! valid_schedule_days "$days"; then
-		return 0
-	fi
-	minute="${time#*:}"
-	hour="${time%:*}"
-	dow="$(cron_dow_for_device "$repeat" "$days")"
-	printf '%s %s * * %s /usr/libexec/rpcd/lan-wake schedule_wake %s >/dev/null 2>&1\n' "$minute" "$hour" "$dow" "$s" >> "$file"
-}
-
-refresh_schedule_cron() {
-	local dir tmp body schedules
+apply_schedule_cron() {
+	local dir tmp body lock pid
 	dir="$(dirname "$CRON_FILE")"
 	tmp="$RUNDIR/cron.$$"
 	body="$RUNDIR/cron-body.$$"
-	schedules="$RUNDIR/cron-schedules.$$"
+	lock="$RUNDIR/cron.lock"
 	mkdir -p "$RUNDIR" "$dir" || return 1
+	if ! mkdir "$lock" 2>/dev/null; then
+		pid="$(cat "$lock/pid" 2>/dev/null)"
+		if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+			return 1
+		fi
+		rm -rf "$lock" 2>/dev/null
+		mkdir "$lock" 2>/dev/null || return 1
+	fi
+	echo $$ > "$lock/pid" 2>/dev/null
 	[ -f "$CRON_FILE" ] || : > "$CRON_FILE"
-	awk -v begin="$SCHEDULE_BEGIN" -v end="$SCHEDULE_END" '
-		$0 == begin { skip = 1; next }
-		$0 == end { skip = 0; next }
+
+	awk -v b1="$SCHEDULE_BEGIN" -v e1="$SCHEDULE_END" -v b2="$CRON_BEGIN" -v e2="$CRON_END" '
+		$0 == b1 || $0 == b2 { skip = 1; next }
+		$0 == e1 || $0 == e2 { skip = 0; next }
 		!skip { print }
-	' "$CRON_FILE" > "$body" || return 1
-	: > "$schedules" || return 1
-	config_load "$CONFIG"
-	config_foreach append_schedule_cron_line device "$schedules"
-	cat "$body" > "$tmp" || return 1
-	printf '%s\n' "$SCHEDULE_BEGIN" >> "$tmp"
-	cat "$schedules" >> "$tmp"
-	printf '%s\n' "$SCHEDULE_END" >> "$tmp"
-	mv "$tmp" "$CRON_FILE" || return 1
-	rm -f "$body" "$schedules"
+	' "$CRON_FILE" > "$body" || { rm -rf "$lock" 2>/dev/null; return 1; }
+
+	{
+		cat "$body"
+		printf '%s\n' "$CRON_BEGIN"
+		printf '%s\n' "* * * * * $SCHEDULER tick >/dev/null 2>&1"
+		printf '%s\n' "$CRON_END"
+	} > "$tmp" || { rm -f "$body"; rm -rf "$lock" 2>/dev/null; return 1; }
+
+	mv "$tmp" "$CRON_FILE" || { rm -f "$body"; rm -rf "$lock" 2>/dev/null; return 1; }
+	rm -f "$body"
+	rm -rf "$lock" 2>/dev/null
 	/etc/init.d/cron reload >/dev/null 2>&1 || /etc/init.d/cron restart >/dev/null 2>&1 || true
+	return 0
+}
+
+migrate_one_device() {
+	local s="$1" se time repeat days sid name order
+	se="$(uci -q get "$CONFIG.$1.schedule_enabled")"
+	[ "$se" = "1" ] || return 0
+	time="$(uci -q get "$CONFIG.$1.schedule_time")"
+	valid_time_hhmm "$time" || return 0
+	sid="sch_$1"
+	[ "$(uci -q get "$CONFIG.$sid")" = "schedule" ] && return 0
+	repeat="$(uci -q get "$CONFIG.$1.schedule_repeat")"
+	[ -n "$repeat" ] || repeat="daily"
+	valid_schedule_repeat "$repeat" || repeat="daily"
+	days="$(uci -q get "$CONFIG.$1.schedule_days")"
+	if [ "$repeat" = "custom" ] && ! valid_schedule_days "$days"; then
+		repeat="daily"
+		days=""
+	fi
+	name="$(uci -q get "$CONFIG.$1.name")"
+	[ -n "$name" ] || name="定时唤醒"
+	order="$(uci -q get "$CONFIG.$1.order")"
+	[ -n "$order" ] || order=1
+
+	uci -q set "$CONFIG.$sid=schedule"
+	uci -q set "$CONFIG.$sid.device=$1"
+	uci -q set "$CONFIG.$sid.name=$name"
+	uci -q set "$CONFIG.$sid.enabled=1"
+	uci -q set "$CONFIG.$sid.mode=repeat"
+	uci -q set "$CONFIG.$sid.time=$time"
+	uci -q set "$CONFIG.$sid.repeat=$repeat"
+	[ -n "$days" ] && uci -q set "$CONFIG.$sid.days=$days"
+	uci -q set "$CONFIG.$sid.skip_if_online=1"
+	uci -q set "$CONFIG.$sid.retry=2"
+	uci -q set "$CONFIG.$sid.retry_interval=60"
+	uci -q set "$CONFIG.$sid.verify=1"
+	uci -q set "$CONFIG.$sid.verify_timeout=300"
+	uci -q set "$CONFIG.$sid.order=$order"
+	uci -q delete "$CONFIG.$1.schedule_enabled"
+	uci -q delete "$CONFIG.$1.schedule_time"
+	uci -q delete "$CONFIG.$1.schedule_repeat"
+	uci -q delete "$CONFIG.$1.schedule_days"
+	MIGRATED=1
+	return 0
+}
+
+migrate_legacy_schedules() {
+	MIGRATED=0
+	config_load "$CONFIG"
+	config_foreach migrate_one_device device
+	if [ "$MIGRATED" = "1" ]; then
+		commit_cfg >/dev/null 2>&1
+		apply_schedule_cron >/dev/null 2>&1
+	fi
 	return 0
 }
 
@@ -917,6 +972,223 @@ get_dependencies() {
 	ok "操作成功" "json_add_boolean wol $wol; json_add_string wol_tool '$(find_wol_tool)'"
 }
 
+json_schedule() {
+	local s="$1" opt v dev
+	json_add_object
+	json_add_string id "$s"
+	for opt in device name enabled mode time repeat days date start_date end_date skip_if_online retry retry_interval verify verify_timeout note order last_run_key last_run_at last_result last_message; do
+		v="$(uci -q get "$CONFIG.$s.$opt")"
+		json_add_string "$opt" "$v"
+	done
+	dev="$(uci -q get "$CONFIG.$s.device")"
+	json_add_string device_name "$(uci -q get "$CONFIG.$dev.name")"
+	if section_exists "$dev"; then
+		json_add_string device_status "$(calc_status "$dev")"
+	else
+		json_add_string device_status "missing"
+	fi
+	json_close_object
+}
+
+list_one_schedule() {
+	local s="$1"
+	[ "$(uci -q get "$CONFIG.$s")" = "schedule" ] || return 0
+	json_schedule "$s"
+}
+
+list_schedules() {
+	migrate_legacy_schedules
+	json_init
+	json_add_boolean success 1
+	json_add_string message "操作成功"
+	json_add_object data
+	json_add_array schedules
+	config_load "$CONFIG"
+	config_foreach list_one_schedule schedule
+	json_close_array
+	json_close_object
+	json_dump
+}
+
+schedule_type_ok() {
+	[ "$(uci -q get "$CONFIG.$1")" = "schedule" ]
+}
+
+get_schedule() {
+	read_input
+	get_in id
+	valid_id "$id" || fail "任务 ID 不合法"
+	schedule_type_ok "$id" || fail "定时任务不存在"
+	json_init
+	json_add_boolean success 1
+	json_add_string message "操作成功"
+	json_add_object data
+	json_schedule "$id"
+	json_close_object
+	json_dump
+}
+
+validate_schedule_input() {
+	get_in device; get_in name; get_in mode; get_in time; get_in repeat; get_in days
+	get_in date; get_in start_date; get_in end_date; get_in enabled
+	get_in retry; get_in retry_interval; get_in verify_timeout; get_in skip_if_online; get_in verify
+	valid_id "$device" || fail "目标设备 ID 不合法"
+	[ "$(uci -q get "$CONFIG.$device")" = "device" ] || fail "目标设备不存在"
+	valid_name "$name" || fail "任务名称不能为空，且不能包含危险字符"
+	valid_name_len "$name" || fail "任务名称不能超过 40 个字符"
+	[ -n "$mode" ] || mode="repeat"
+	valid_mode "$mode" || fail "任务类型无效"
+	valid_time_hhmm "$time" || fail "执行时间必须为 00:00 到 23:59"
+	if [ "$mode" = "once" ]; then
+		valid_date_ymd "$date" || fail "一次性任务必须选择有效日期"
+	else
+		[ -n "$repeat" ] || repeat="daily"
+		valid_schedule_repeat "$repeat" || fail "重复规则无效"
+		if [ "$repeat" = "custom" ]; then
+			valid_schedule_days "$days" || fail "自定义星期格式错误"
+		fi
+		[ -z "$start_date" ] || valid_date_ymd "$start_date" || fail "生效开始日期格式错误"
+		[ -z "$end_date" ] || valid_date_ymd "$end_date" || fail "生效结束日期格式错误"
+		if [ -n "$start_date" ] && [ -n "$end_date" ]; then
+			[ "$(printf '%s\n%s\n' "$start_date" "$end_date" | sort | head -n1)" = "$start_date" ] || fail "生效结束日期不能早于开始日期"
+		fi
+	fi
+	[ -n "$retry" ] || retry=2
+	valid_retry_count "$retry" || fail "重试次数必须为 0 到 3"
+	[ -n "$retry_interval" ] || retry_interval=60
+	valid_interval_sec "$retry_interval" || fail "重试间隔必须为 10 到 600 秒"
+	[ -n "$verify_timeout" ] || verify_timeout=300
+	valid_verify_timeout "$verify_timeout" || fail "检测超时必须为 30 到 3600 秒"
+	[ -z "$skip_if_online" ] && skip_if_online=1
+	[ -z "$verify" ] && verify=1
+	[ -z "$enabled" ] && enabled=1
+	case "$skip_if_online" in 0|1) ;; *) fail "在线跳过参数无效" ;; esac
+	case "$verify" in 0|1) ;; *) fail "自动检测参数无效" ;; esac
+	case "$enabled" in 0|1) ;; *) fail "启用参数无效" ;; esac
+	MODE="$mode"; TIME="$time"; REPEAT="$repeat"; DAYS="$days"; DATE="$date"
+	START_DATE="$start_date"; END_DATE="$end_date"; RETRY="$retry"
+	RETRY_INTERVAL="$retry_interval"; VERIFY_TIMEOUT="$verify_timeout"
+	SKIP_IF_ONLINE="$skip_if_online"; VERIFY="$verify"; DEVICE="$device"
+}
+
+set_schedule_options() {
+	local s="$1" opt val
+	for opt in device name enabled mode time repeat days date start_date end_date skip_if_online retry retry_interval verify verify_timeout note order; do
+		json_get_var val "$opt"
+		[ -n "$val" ] && uci -q set "$CONFIG.$s.$opt=$val" || uci -q delete "$CONFIG.$s.$opt"
+	done
+	uci -q set "$CONFIG.$s.device=$DEVICE"
+	uci -q set "$CONFIG.$s.mode=$MODE"
+	uci -q set "$CONFIG.$s.time=$TIME"
+	uci -q set "$CONFIG.$s.retry=$RETRY"
+	uci -q set "$CONFIG.$s.retry_interval=$RETRY_INTERVAL"
+	uci -q set "$CONFIG.$s.verify_timeout=$VERIFY_TIMEOUT"
+	uci -q set "$CONFIG.$s.skip_if_online=$SKIP_IF_ONLINE"
+	uci -q set "$CONFIG.$s.verify=$VERIFY"
+	if [ "$MODE" = "repeat" ]; then
+		[ "$REPEAT" = "custom" ] && uci -q set "$CONFIG.$s.days=$DAYS" || uci -q delete "$CONFIG.$s.days"
+		uci -q set "$CONFIG.$s.repeat=$REPEAT"
+	else
+		uci -q set "$CONFIG.$s.date=$DATE"
+		uci -q delete "$CONFIG.$s.repeat"
+		uci -q delete "$CONFIG.$s.days"
+	fi
+	[ -n "$(uci -q get "$CONFIG.$s.enabled")" ] || uci -q set "$CONFIG.$s.enabled=1"
+}
+
+add_schedule() {
+	read_input
+	validate_schedule_input
+	local sid order next_order
+	order="$(uci -q get "$CONFIG.settings.schedule_seq")"
+	[ -n "$order" ] || order=1
+	next_order=$((order + 1))
+	sid="sch_$(date +%s)_$$"
+	uci -q set "$CONFIG.$sid=schedule"
+	uci -q set "$CONFIG.$sid.order=$order"
+	set_schedule_options "$sid"
+	uci -q set "$CONFIG.settings.schedule_seq=$next_order"
+	commit_cfg
+	apply_schedule_cron || fail "安装定时服务失败"
+	ok "定时任务已添加" "json_add_string id '$sid'"
+}
+
+update_schedule() {
+	read_input
+	get_in id
+	valid_id "$id" || fail "任务 ID 不合法"
+	schedule_type_ok "$id" || fail "定时任务不存在"
+	validate_schedule_input
+	local order
+	order="$(uci -q get "$CONFIG.$id.order")"
+	[ -n "$order" ] || order=1
+	uci -q set "$CONFIG.$id.order=$order"
+	set_schedule_options "$id"
+	commit_cfg
+	apply_schedule_cron || fail "安装定时服务失败"
+	ok "定时任务已更新" "json_add_string id '$id'"
+}
+
+delete_schedule() {
+	read_input
+	get_in id
+	valid_id "$id" || fail "任务 ID 不合法"
+	schedule_type_ok "$id" || fail "定时任务不存在"
+	uci -q delete "$CONFIG.$id"
+	commit_cfg
+	apply_schedule_cron || fail "安装定时服务失败"
+	ok "定时任务已删除"
+}
+
+toggle_schedule() {
+	read_input
+	get_in id; get_in enabled
+	valid_id "$id" || fail "任务 ID 不合法"
+	schedule_type_ok "$id" || fail "定时任务不存在"
+	case "$enabled" in 0|1) ;; *) fail "启用参数无效" ;; esac
+	uci -q set "$CONFIG.$id.enabled=$enabled"
+	commit_cfg
+	ok "任务状态已更新" "json_add_boolean enabled '$enabled'"
+}
+
+run_schedule() {
+	read_input
+	get_in id
+	valid_id "$id" || fail "任务 ID 不合法"
+	schedule_type_ok "$id" || fail "定时任务不存在"
+	[ -x "$SCHEDULER" ] || fail "定时服务未安装"
+	local out rc
+	out="$("$SCHEDULER" run "$id" manual 2>&1)"
+	rc=$?
+	[ "$rc" -eq 0 ] || fail "${out:-执行失败}"
+	ok "唤醒指令已发送" "json_add_string result 'pending'"
+}
+
+get_schedule_logs() {
+	read_input
+	local limit line
+	json_get_var limit limit
+	[ -n "$limit" ] || limit=50
+	valid_port "$limit" >/dev/null 2>&1 || limit=50
+	[ "$limit" -le 200 ] 2>/dev/null || limit=200
+	json_init
+	json_add_boolean success 1
+	json_add_string message "操作成功"
+	json_add_object data
+	json_add_array items
+	if [ -s "$SCHED_LOG" ]; then
+		tail -n "$limit" "$SCHED_LOG" 2>/dev/null | while IFS= read -r line; do
+			json_add_object
+			json_add_string line "$line"
+			json_close_object
+		done
+	fi
+	json_close_array
+	json_close_object
+	json_dump
+}
+
+
 get_settings() {
 	local opt val auto_broadcast
 	auto_broadcast="$(detect_lan_broadcast)"
@@ -924,7 +1196,7 @@ get_settings() {
 	json_add_boolean success 1
 	json_add_string message "操作成功"
 	json_add_object data
-	for opt in interface check_interval unknown_time offline_time wake_check_interval wake_timeout default_broadcast default_port auto_check; do
+	for opt in interface check_interval unknown_time offline_time wake_check_interval wake_timeout default_broadcast default_port auto_check schedule_master catchup_window schedule_log_size; do
 		val="$(uci -q get "$CONFIG.settings.$opt")"
 		if [ "$opt" = "default_broadcast" ] && { [ -z "$val" ] || [ "$val" = "192.168.1.255" ]; }; then
 			[ -n "$auto_broadcast" ] && val="$auto_broadcast"
@@ -938,7 +1210,7 @@ get_settings() {
 update_settings() {
 	read_input
 	local opt val
-	for opt in interface check_interval unknown_time offline_time wake_check_interval wake_timeout default_broadcast default_port auto_check; do
+	for opt in interface check_interval unknown_time offline_time wake_check_interval wake_timeout default_broadcast default_port auto_check schedule_master catchup_window schedule_log_size; do
 		json_get_var val "$opt"
 		[ -n "$val" ] && uci -q set "$CONFIG.settings.$opt=$val"
 	done
@@ -949,6 +1221,10 @@ update_settings() {
 case "$1" in
 	schedule_wake)
 		schedule_wake_device "$2"
+	;;
+	apply_cron)
+		migrate_legacy_schedules
+		apply_schedule_cron
 	;;
 	list)
 		cat <<'EOF'
@@ -967,7 +1243,15 @@ case "$1" in
 	"get_scan_devices": { "payload": "object" },
 	"get_dependencies": {},
 	"get_settings": {},
-	"update_settings": { "payload": "object" }
+	"update_settings": { "payload": "object" },
+	"list_schedules": {},
+	"get_schedule": { "payload": "object" },
+	"add_schedule": { "payload": "object" },
+	"update_schedule": { "payload": "object" },
+	"delete_schedule": { "payload": "object" },
+	"toggle_schedule": { "payload": "object" },
+	"run_schedule": { "payload": "object" },
+	"get_schedule_logs": { "payload": "object" }
 }
 EOF
 	;;
@@ -988,8 +1272,19 @@ EOF
 			get_dependencies) get_dependencies ;;
 			get_settings) get_settings ;;
 			update_settings) update_settings ;;
+			list_schedules) list_schedules ;;
+			get_schedule) get_schedule ;;
+			add_schedule) add_schedule ;;
+			update_schedule) update_schedule ;;
+			delete_schedule) delete_schedule ;;
+			toggle_schedule) toggle_schedule ;;
+			run_schedule) run_schedule ;;
+			get_schedule_logs) get_schedule_logs ;;
 			*) fail "未知接口" ;;
 		esac
 	;;
 	*) fail "未知调用方式" ;;
 esac
+
+
+

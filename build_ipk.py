@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 PKG = "luci-app-lan-wake"
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 RELEASE = "1"
 ARCH = "all"
 
@@ -62,7 +62,9 @@ def add_tree(tar, base):
         mode = 0o644
         if rel in {
             "etc/uci-defaults/90_luci-app-lan-wake",
+            "etc/uci-defaults/91_lan_wake_schedule_migrate",
             "usr/libexec/lan-wake-update-mac-vendors.sh",
+            "usr/libexec/lan-wake-scheduler",
             "usr/libexec/rpcd/lan-wake",
         }:
             mode = 0o755
@@ -127,10 +129,14 @@ def main():
         "#!/bin/sh\n"
         "[ -f /usr/libexec/lan-wake-update-mac-vendors.sh ] && chmod 755 /usr/libexec/lan-wake-update-mac-vendors.sh\n"
         "[ -f /usr/libexec/rpcd/lan-wake ] && chmod 755 /usr/libexec/rpcd/lan-wake\n"
+        "[ -f /usr/libexec/lan-wake-scheduler ] && chmod 755 /usr/libexec/lan-wake-scheduler\n"
         "[ -f /etc/uci-defaults/90_luci-app-lan-wake ] && chmod 755 /etc/uci-defaults/90_luci-app-lan-wake\n"
+        "[ -f /etc/uci-defaults/91_lan_wake_schedule_migrate ] && chmod 755 /etc/uci-defaults/91_lan_wake_schedule_migrate\n"
         "[ -x /etc/uci-defaults/90_luci-app-lan-wake ] && /etc/uci-defaults/90_luci-app-lan-wake\n"
+        "[ -x /etc/uci-defaults/91_lan_wake_schedule_migrate ] && /etc/uci-defaults/91_lan_wake_schedule_migrate\n"
         "rm -f /tmp/luci-indexcache 2>/dev/null || true\n"
         "/etc/init.d/rpcd restart >/dev/null 2>&1 || true\n"
+        "/etc/init.d/cron reload >/dev/null 2>&1 || /etc/init.d/cron restart >/dev/null 2>&1 || true\n"
         "rm -f /tmp/luci-indexcache 2>/dev/null || true\n"
         "exit 0\n"
     )
@@ -155,14 +161,11 @@ def main():
     debian_binary.write_bytes(b"2.0\n")
 
     ipk = DIST / f"{PKG}_{VERSION}-{RELEASE}_{ARCH}.ipk"
-    gz_tar(
-        ipk,
-        lambda tar: (
-            add_binary(tar, "./debian-binary", debian_binary.read_bytes()),
-            add_binary(tar, "./data.tar.gz", data_tgz.read_bytes()),
-            add_binary(tar, "./control.tar.gz", control_tgz.read_bytes()),
-        ),
-    )
+    with ipk.open("wb") as out:
+        out.write(b"!<arch>\n")
+        write_ar_member(out, "debian-binary", debian_binary.read_bytes())
+        write_ar_member(out, "control.tar.gz", control_tgz.read_bytes())
+        write_ar_member(out, "data.tar.gz", data_tgz.read_bytes())
     print(ipk)
     shutil.rmtree(TMP, ignore_errors=True)
 

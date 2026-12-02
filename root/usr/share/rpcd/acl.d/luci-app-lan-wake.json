@@ -12,7 +12,10 @@
 					"start_scan_devices",
 					"get_scan_devices",
 					"get_dependencies",
-					"get_settings"
+					"get_settings",
+					"list_schedules",
+					"get_schedule",
+					"get_schedule_logs"
 				]
 			},
 			"uci": [ "lan_wake" ]
@@ -30,7 +33,12 @@
 					"scan_devices",
 					"start_scan_devices",
 					"get_scan_devices",
-					"update_settings"
+					"update_settings",
+					"add_schedule",
+					"update_schedule",
+					"delete_schedule",
+					"toggle_schedule",
+					"run_schedule"
 				]
 			},
 			"uci": [ "lan_wake" ]

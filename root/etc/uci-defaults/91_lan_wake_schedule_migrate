@@ -1,0 +1,72 @@
+#!/bin/sh
+
+CONFIG="lan_wake"
+
+[ -f /etc/config/lan_wake ] || exit 0
+
+# 补默认值（幂等）
+set_default() {
+	local key="$1" value="$2" current
+	current="$(uci -q get "$CONFIG.settings.$key")"
+	[ -n "$current" ] || uci -q set "$CONFIG.settings.$key=$value"
+}
+
+set_default schedule_master 1
+set_default catchup_window 30
+set_default schedule_log_size 50
+
+# 旧版每设备一条 schedule_* 迁移为独立 schedule 任务
+. /lib/functions.sh
+
+MIGRATED=0
+migrate_device() {
+	local s="$1" se time repeat days sid name order
+	se="$(uci -q get "$CONFIG.$1.schedule_enabled")"
+	[ "$se" = "1" ] || return 0
+	time="$(uci -q get "$CONFIG.$1.schedule_time")"
+	[ -n "$time" ] || return 0
+	sid="sch_$1"
+	[ "$(uci -q get "$CONFIG.$sid")" = "schedule" ] && return 0
+	repeat="$(uci -q get "$CONFIG.$1.schedule_repeat")"
+	[ -n "$repeat" ] || repeat="daily"
+	case "$repeat" in daily|workday|weekend|custom) ;; *) repeat="daily" ;; esac
+	days="$(uci -q get "$CONFIG.$1.schedule_days")"
+	name="$(uci -q get "$CONFIG.$1.name")"
+	[ -n "$name" ] || name="定时唤醒"
+	order="$(uci -q get "$CONFIG.$1.order")"
+	[ -n "$order" ] || order=1
+
+	uci -q set "$CONFIG.$sid=schedule"
+	uci -q set "$CONFIG.$sid.device=$1"
+	uci -q set "$CONFIG.$sid.name=$name"
+	uci -q set "$CONFIG.$sid.enabled=1"
+	uci -q set "$CONFIG.$sid.mode=repeat"
+	uci -q set "$CONFIG.$sid.time=$time"
+	uci -q set "$CONFIG.$sid.repeat=$repeat"
+	[ -n "$days" ] && uci -q set "$CONFIG.$sid.days=$days"
+	uci -q set "$CONFIG.$sid.skip_if_online=1"
+	uci -q set "$CONFIG.$sid.retry=2"
+	uci -q set "$CONFIG.$sid.retry_interval=60"
+	uci -q set "$CONFIG.$sid.verify=1"
+	uci -q set "$CONFIG.$sid.verify_timeout=300"
+	uci -q set "$CONFIG.$sid.order=$order"
+	uci -q delete "$CONFIG.$1.schedule_enabled"
+	uci -q delete "$CONFIG.$1.schedule_time"
+	uci -q delete "$CONFIG.$1.schedule_repeat"
+	uci -q delete "$CONFIG.$1.schedule_days"
+	MIGRATED=1
+	return 0
+}
+
+config_load "$CONFIG"
+config_foreach migrate_device device
+
+uci -q commit "$CONFIG"
+
+# 安装/刷新 cron 心跳，并清理旧版每设备 cron 段
+if [ -x /usr/libexec/rpcd/lan-wake ]; then
+	chmod 755 /usr/libexec/rpcd/lan-wake 2>/dev/null
+	/usr/libexec/rpcd/lan-wake apply_cron >/dev/null 2>&1 || true
+fi
+
+exit 0

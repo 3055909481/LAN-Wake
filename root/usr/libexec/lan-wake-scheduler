@@ -1,0 +1,279 @@
+#!/bin/sh
+
+CONFIG="lan_wake"
+CFG_FILE="/etc/config/lan_wake"
+RUNDIR="/tmp/lan-wake"
+LOG_FILE="$RUNDIR/schedule.log"
+LOCK_DIR="$RUNDIR/scheduler.lock"
+
+. /lib/functions.sh
+
+now_s() {
+	date +%s
+}
+
+log_schedule() {
+	local level="$1" id="$2" msg="$3" ts size
+	ts="$(date '+%F %T')"
+	mkdir -p "$RUNDIR" 2>/dev/null
+	printf '%s\t%s\t%s\t%s\n' "$ts" "$level" "$id" "$msg" >> "$LOG_FILE" 2>/dev/null
+	size="$(uci -q get "$CONFIG.settings.schedule_log_size")"
+	[ -n "$size" ] || size=50
+	[ "$size" -ge 10 ] 2>/dev/null || size=50
+	[ "$size" -le 200 ] 2>/dev/null || size=200
+	tail -n "$size" "$LOG_FILE" > "$LOG_FILE.tmp" 2>/dev/null && mv "$LOG_FILE.tmp" "$LOG_FILE" 2>/dev/null
+	logger -t lan-wake "[schedule] $level $id $msg" 2>/dev/null
+}
+
+acquire_lock() {
+	local pid
+	mkdir -p "$RUNDIR" 2>/dev/null
+	if mkdir "$LOCK_DIR" 2>/dev/null; then
+		echo $$ > "$LOCK_DIR/pid"
+		return 0
+	fi
+	pid="$(cat "$LOCK_DIR/pid" 2>/dev/null)"
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		return 1
+	fi
+	rm -rf "$LOCK_DIR" 2>/dev/null
+	mkdir "$LOCK_DIR" 2>/dev/null || return 1
+	echo $$ > "$LOCK_DIR/pid"
+	return 0
+}
+
+release_lock() {
+	rm -rf "$LOCK_DIR" 2>/dev/null
+}
+
+send_wol() {
+	local id="$1" payload resp msg
+	payload="{\"payload\":{\"id\":\"$id\"}}"
+	resp="$(ubus call lan-wake wake_device "$payload" 2>/dev/null)"
+	case "$resp" in
+		*'"success":true'*|*'"success": true'*) return 0 ;;
+	esac
+	msg="$(printf '%s' "$resp" | sed -n 's/.*"message":"\([^"]*\)".*/\1/p')"
+	LAST_ERROR="${msg:-唤醒接口调用失败}"
+	return 1
+}
+
+record_result() {
+	local s="$1" result="$2" message="$3" key="$4" manual="$5" ts
+	ts="$(now_s)"
+	[ -n "$key" ] && [ "$manual" != "1" ] && uci -q set "$CONFIG.$s.last_run_key=$key"
+	uci -q set "$CONFIG.$s.last_run_at=$ts"
+	uci -q set "$CONFIG.$s.last_result=$result"
+	uci -q set "$CONFIG.$s.last_message=$message"
+	uci -q commit "$CONFIG" >/dev/null 2>&1
+}
+
+is_schedule_ready() {
+	local s="$1" dev master
+	master="$(uci -q get "$CONFIG.settings.schedule_master")"
+	[ "$master" = "0" ] && return 1
+	[ "$(uci -q get "$CONFIG.$s.enabled")" = "0" ] && return 1
+	dev="$(uci -q get "$CONFIG.$s.device")"
+	[ -n "$dev" ] || return 1
+	[ "$(uci -q get "$CONFIG.$dev")" = "device" ] || return 1
+	[ "$(uci -q get "$CONFIG.$dev.enabled")" = "0" ] && return 1
+	return 0
+}
+
+dow_matches() {
+	local repeat="$1" days="$2" dow="$3"
+	case "$repeat" in
+		daily|"") return 0 ;;
+		workday) [ "$dow" -ge 1 ] && [ "$dow" -le 5 ] ;;
+		weekend) [ "$dow" -ge 6 ] ;;
+		custom)
+			[ -n "$days" ] || return 1
+			printf ',%s,\n' "$days" | grep -q ",$dow,"
+		;;
+		*) return 1 ;;
+	esac
+}
+
+date_in_range() {
+	local today="$1" start="$2" end="$3"
+	if [ -n "$start" ]; then
+		awk -v d="$today" -v s="$start" 'BEGIN { exit !(d >= s) }' || return 1
+	fi
+	if [ -n "$end" ]; then
+		awk -v d="$today" -v e="$end" 'BEGIN { exit !(d <= e) }' || return 1
+	fi
+	return 0
+}
+
+schedule_due() {
+	local s="$1" today="$2" hm="$3" nowmin="$4" dow="$5"
+	local mode time repeat days date start end window slotmin diff lastkey key
+
+	mode="$(uci -q get "$CONFIG.$s.mode")"
+	time="$(uci -q get "$CONFIG.$s.time")"
+	[ -n "$time" ] || return 1
+	case "$mode" in
+		once|repeat|"") ;;
+		*) return 1 ;;
+	esac
+	[ "$mode" = "once" ] || mode="repeat"
+
+	key="$today-$time"
+	lastkey="$(uci -q get "$CONFIG.$s.last_run_key")"
+	[ "$lastkey" = "$key" ] && return 1
+
+	if [ "$mode" = "once" ]; then
+		date="$(uci -q get "$CONFIG.$s.date")"
+		[ "$date" = "$today" ] || return 1
+	else
+		repeat="$(uci -q get "$CONFIG.$s.repeat")"
+		days="$(uci -q get "$CONFIG.$s.days")"
+		dow_matches "$repeat" "$days" "$dow" || return 1
+		start="$(uci -q get "$CONFIG.$s.start_date")"
+		end="$(uci -q get "$CONFIG.$s.end_date")"
+		date_in_range "$today" "$start" "$end" || return 1
+	fi
+
+	slotmin="$(printf '%s\n' "$time" | awk -F: '{ print ($1 + 0) * 60 + $2 + 0 }')"
+	[ "$slotmin" -ge 0 ] 2>/dev/null || return 1
+
+	if [ "$nowmin" -eq "$slotmin" ]; then
+		DUE_KEY="$key"
+		return 0
+	fi
+
+	window="$(uci -q get "$CONFIG.settings.catchup_window")"
+	[ -n "$window" ] || window=30
+	[ "$window" -ge 0 ] 2>/dev/null || window=30
+	diff=$((nowmin - slotmin))
+	if [ "$window" -gt 0 ] && [ "$diff" -gt 0 ] && [ "$diff" -le "$window" ]; then
+		DUE_KEY="$key"
+		return 0
+	fi
+	return 1
+}
+
+verify_schedule() {
+	local s="$1" key="$2" manual="$3" dev ip timeout retry interval elapsed tries
+	dev="$(uci -q get "$CONFIG.$s.device")"
+	ip="$(uci -q get "$CONFIG.$dev.ip")"
+	timeout="$(uci -q get "$CONFIG.$s.verify_timeout")"
+	[ -n "$timeout" ] || timeout=300
+	retry="$(uci -q get "$CONFIG.$s.retry")"
+	[ -n "$retry" ] || retry=0
+	interval="$(uci -q get "$CONFIG.$s.retry_interval")"
+	[ -n "$interval" ] || interval=60
+
+	[ -n "$ip" ] || {
+		log_schedule "warn" "$s" "设备未配置 IP，跳过上线检测"
+		record_result "$s" "success" "已发送唤醒，未配置 IP 无法验证" "$key" "$manual"
+		return 0
+	}
+
+	sleep 10
+	elapsed=0
+	tries=0
+	while [ "$elapsed" -lt "$timeout" ]; do
+		if ping -c 1 -W 2 "$ip" >/dev/null 2>&1; then
+			ubus call lan-wake check_status "{\"payload\":{\"id\":\"$dev\"}}" >/dev/null 2>&1
+			record_result "$s" "success" "设备已上线（$ip）" "$key" "$manual"
+			log_schedule "ok" "$s" "设备 $ip 已上线"
+			return 0
+		fi
+		tries=$((tries + 1))
+		if [ "$tries" -le "$retry" ]; then
+			sleep "$interval"
+			elapsed=$((elapsed + interval))
+			if send_wol "$dev"; then
+				log_schedule "retry" "$s" "第 $tries 次重试唤醒"
+			else
+				log_schedule "warn" "$s" "第 $tries 次重试失败：$LAST_ERROR"
+			fi
+		else
+			sleep 20
+			elapsed=$((elapsed + 20))
+		fi
+	done
+
+	record_result "$s" "failed" "等待 ${timeout}s 后设备仍未上线" "$key" "$manual"
+	log_schedule "fail" "$s" "设备 $ip 在 ${timeout}s 内未上线"
+	return 1
+}
+
+execute_schedule() {
+	local s="$1" key="$2" manual="$3" dev skip enabled verify
+	dev="$(uci -q get "$CONFIG.$s.device")"
+	skip="$(uci -q get "$CONFIG.$s.skip_if_online")"
+	verify="$(uci -q get "$CONFIG.$s.verify")"
+
+	if [ "$skip" = "1" ]; then
+		local ip
+		ip="$(uci -q get "$CONFIG.$dev.ip")"
+		if [ -n "$ip" ] && ping -c 1 -W 2 "$ip" >/dev/null 2>&1; then
+			record_result "$s" "skipped" "设备已在线，跳过唤醒" "$key" "$manual"
+			log_schedule "skip" "$s" "设备 $ip 已在线，跳过"
+			return 0
+		fi
+	fi
+
+	if send_wol "$dev"; then
+		record_result "$s" "pending" "唤醒指令已发送" "$key" "$manual"
+		log_schedule "wake" "$s" "已发送 Magic Packet"
+		if [ "$verify" = "0" ]; then
+			return 0
+		fi
+		verify_schedule "$s" "$key" "$manual" >/dev/null 2>&1 &
+		return 0
+	fi
+
+	record_result "$s" "failed" "$LAST_ERROR" "$key" "$manual"
+	log_schedule "fail" "$s" "$LAST_ERROR"
+	return 1
+}
+
+handle_schedule() {
+	local s="$1" today hm nowmin dow
+	if ! is_schedule_ready "$s"; then
+		return 0
+	fi
+	schedule_due "$s" "$today" "$hm" "$nowmin" "$dow" || return 0
+	execute_schedule "$s" "$DUE_KEY" "0"
+}
+
+tick() {
+	local today hm nowmin dow
+	acquire_lock || return 0
+	today="$(date +%F)"
+	hm="$(date +%H:%M)"
+	nowmin="$(printf '%s\n' "$hm" | awk -F: '{ print ($1 + 0) * 60 + $2 + 0 }')"
+	dow="$(date +%u)"
+	config_load "$CONFIG"
+	config_foreach handle_schedule schedule
+	release_lock
+	return 0
+}
+
+run_one() {
+	local id="$1" manual="$2" time key
+	case "$id" in
+		''|*[!A-Za-z0-9_]*) echo "任务 ID 不合法"; return 1 ;;
+	esac
+	[ "$(uci -q get "$CONFIG.$id")" = "schedule" ] || { echo "定时任务不存在"; return 1; }
+	time="$(uci -q get "$CONFIG.$id.time")"
+	key="$(date +%F)-$time"
+	[ -n "$manual" ] || manual="0"
+	execute_schedule "$id" "$key" "$manual"
+}
+
+case "$1" in
+	tick)
+		tick
+	;;
+	run)
+		run_one "$2" "$3"
+	;;
+	*)
+		echo "用法: $0 tick | run <schedule_id> [manual]"
+		exit 1
+	;;
+esac
