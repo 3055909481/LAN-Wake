@@ -2,14 +2,16 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-lan-wake
 PKG_VERSION:=1.2.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 LUCI_TITLE:=Wake-on-LAN
+LUCI_DESCRIPTION:=Wake-on-LAN with a scheduled wake task center for iStoreOS / OpenWrt
 LUCI_DEPENDS:=+luci-base +rpcd +etherwake
 LUCI_PKGARCH:=all
+LUCI_URL:=https://github.com/3055909481/LAN-Wake
+LUCI_MAINTAINER:=chenyu <admin@chenyu.cc>
 
 PKG_LICENSE:=GPL-3.0
-PKG_MAINTAINER:=chenyu <admin@chenyu.cc>
 
 define Package/$(PKG_NAME)/postinst
 #!/bin/sh

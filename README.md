@@ -101,7 +101,7 @@
 
 ```sh
 opkg update
-opkg install luci-app-lan-wake_1.2.0-r2_all.ipk
+opkg install luci-app-lan-wake_1.2.0-r3_all.ipk
 ```
 
 安装完成后，在 LuCI 中进入：
@@ -316,5 +316,6 @@ lan-wake
 ## 版权
 
 Copyright © 2026 chenyu. All Rights Reserved.
+
 
 

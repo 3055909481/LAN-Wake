@@ -9,7 +9,7 @@ from pathlib import Path
 
 PKG = "luci-app-lan-wake"
 VERSION = "1.2.0"
-RELEASE = "2"
+RELEASE = "3"
 ARCH = "all"
 
 ROOT = Path(__file__).resolve().parent
@@ -163,5 +163,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
