@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>LAN-Wake 定时任务中心 · 界面原型</title>
+<style>
+:root{
+  --blue:#155eef; --purple:#6f67e0; --ink:#1f1b4d;
+  --text:#344054; --muted:#667085; --line:#e5eaf3; --bg:#f4f6fb;
+  --green:#00966B; --red:#ef4444; --orange:#F1A429;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:13px;color:var(--text);background:var(--bg);
+  width:1600px;height:1160px;overflow:hidden;-webkit-font-smoothing:antialiased;
+}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+
+/* ---------- 侧栏 ---------- */
+.sidebar{
+  position:absolute;left:0;top:0;width:232px;height:1160px;background:#fff;
+  border-right:1px solid #eef1f7;padding:22px 16px 16px;z-index:30;
+}
+.brand{display:flex;align-items:center;gap:8px;padding:0 6px 20px}
+.brand-mark{width:24px;height:24px;border-radius:7px;background:linear-gradient(135deg,#8b84ff,#6f67e0)}
+.brand-name{font-size:21px;font-weight:800;color:#6f67e0;letter-spacing:.3px}
+.menu-search{
+  height:34px;border:1px solid #dcdfe8;border-radius:17px;display:flex;align-items:center;
+  gap:7px;padding:0 12px;color:#98a2b3;margin-bottom:14px;
+}
+.menu-search svg{width:14px;height:14px;opacity:.55}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border-radius:8px;color:#475467;font-size:13.5px}
+.nav-item .ni{width:18px;height:18px;display:flex;align-items:center;justify-content:center;color:#8a94a6}
+.nav-item .ni svg{width:16px;height:16px}
+.nav-item.active{background:#6f67e0;color:#fff;font-weight:700;box-shadow:0 6px 14px rgba(111,103,224,.28)}
+.nav-item.active .ni{color:#fff}
+.nav-item.sub{height:34px;padding-left:40px;font-size:12.5px;color:#5b6475}
+.nav-item.sub.active-sub{color:#6f67e0;font-weight:700;background:#f5f3ff}
+.nav-arrow{margin-left:auto;font-size:11px;opacity:.5}
+.nav-gap{height:10px}
+
+/* ---------- 顶部紫色横幅 ---------- */
+.topband{
+  position:absolute;left:232px;top:0;right:0;height:104px;
+  background:linear-gradient(96deg,#6f67e0 0%,#5b42f3 48%,#6f67e0 100%);
+}
+.topband:after{
+  content:"";position:absolute;inset:0;opacity:.18;
+  background:radial-gradient(600px 120px at 78% 0%,#fff,transparent 70%);
+}
+
+/* ---------- 主区 ---------- */
+.main{position:absolute;left:232px;top:0;right:0;height:1160px;padding:52px 24px 0;z-index:10}
+.plugin{max-width:1280px;margin:0 auto}
+
+.head-card{
+  background:#fff;border-radius:6px;padding:15px 22px;display:flex;align-items:center;
+  box-shadow:0 8px 18px rgba(15,23,42,.10);height:72px;
+}
+.head-card h1{font-size:26px;font-weight:700;color:var(--ink);letter-spacing:.2px}
+.head-tabs{margin-left:auto;display:flex;align-items:center;gap:8px;background:#f4f5fa;border-radius:10px;padding:5px}
+.head-tab{
+  height:38px;padding:0 18px;border:0;background:transparent;border-radius:8px;cursor:pointer;
+  font-weight:700;color:#475467;display:flex;align-items:center;gap:7px;
+}
+.head-tab.active{background:#6f67e0;color:#fff;box-shadow:0 5px 12px rgba(111,103,224,.3)}
+.tab-count{
+  min-width:19px;height:19px;border-radius:10px;background:rgba(255,255,255,.22);
+  display:inline-flex;align-items:center;justify-content:center;font-size:11px;padding:0 5px;
+}
+.head-tab:not(.active) .tab-count{background:#e7e9f4;color:#6f67e0}
+
+/* ---------- 工具条 ---------- */
+.toolbar{display:flex;align-items:center;gap:10px;margin:18px 0 16px}
+.search{
+  width:300px;height:44px;background:#fff;border:1px solid #d7deea;border-radius:8px;
+  display:flex;align-items:center;gap:9px;padding:0 13px;color:#98a2b3;
+}
+.search svg{width:16px;height:16px;opacity:.6}
+.search input{border:0;outline:0;flex:1;background:transparent;color:#111827}
+.filter-select{
+  height:44px;min-width:148px;border:1px solid #d7deea;border-radius:8px;background:#fff;
+  padding:0 12px;color:var(--text);outline:0;
+}
+.toolbar-right{margin-left:auto;display:flex;gap:8px}
+.btn{
+  height:44px;padding:0 16px;border:1px solid #d7deea;border-radius:8px;background:#fff;
+  color:#1f2a44;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+}
+.btn:hover{border-color:#98a2b3}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600;box-shadow:0 6px 14px rgba(21,94,239,.18)}
+.btn.ghost{color:#475467}
+.btn svg{width:15px;height:15px}
+
+/* ---------- 统计卡 ---------- */
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.stat{
+  background:#fff;border:1px solid #d9e0ea;border-radius:6px;padding:14px 16px;
+  display:flex;align-items:center;gap:14px;min-height:82px;box-shadow:0 1px 3px rgba(15,23,42,.04)
+}
+.stat-ico{
+  width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+  color:#fff;flex:0 0 42px;
+}
+.stat-ico svg{width:23px;height:23px}
+.stat-ico.blue{background:#155eef;box-shadow:0 10px 18px rgba(21,94,239,.16)}
+.stat-ico.green{background:#059669;box-shadow:0 10px 18px rgba(5,150,105,.14)}
+.stat-ico.orange{background:#f59e0b;box-shadow:0 10px 18px rgba(245,158,11,.14)}
+.stat-ico.red{background:#ef4444;box-shadow:0 10px 18px rgba(239,68,68,.14)}
+.stat-ico.purple{background:#6f67e0;box-shadow:0 10px 18px rgba(111,103,224,.18)}
+.stat-label{font-size:13px;color:var(--text);margin-bottom:6px;font-weight:500}
+.stat-value{font-size:24px;font-weight:700;color:var(--ink);line-height:1}
+.stat-value small{font-size:13px;margin-left:4px;font-weight:600;color:var(--muted)}
+.stat.green .stat-value{color:#00805f}
+.stat.purple .stat-value{font-size:22px;color:#5b42f3}
+
+/* ---------- 分组任务列表 ---------- */
+.group{margin-bottom:6px}
+.group-head{display:flex;align-items:center;gap:10px;height:32px;margin:6px 2px 8px}
+.g-title{font-size:15px;font-weight:800;color:var(--ink)}
+.g-date{font-size:12px;color:#98a2b3}
+.g-count{margin-left:auto;font-size:11.5px;color:#6f67e0;background:#f2f0ff;border-radius:20px;padding:3px 9px;font-weight:700}
+.task{
+  display:grid;grid-template-columns:92px minmax(0,1fr) 168px 118px 40px 210px;
+  gap:16px;align-items:center;background:#fff;border:1px solid #e6eaf3;border-radius:10px;
+  padding:13px 16px;margin-bottom:10px;position:relative;overflow:hidden;
+  transition:box-shadow .18s ease,transform .18s ease;
+}
+.task:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#dfe6f2}
+.task.t-online:before{background:#00966B}
+.task.t-once:before{background:#F1A429}
+.task.t-paused:before{background:#c8cedb}
+.task:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(15,23,42,.07)}
+.task.paused{opacity:.66;background:#fbfcfe}
+.task-time{border-right:1px solid #eef1f7;padding-right:14px}
+.task-time b{display:block;font-size:23px;font-weight:800;color:var(--ink);letter-spacing:.2px;line-height:1.1}
+.task-time span{display:inline-block;margin-top:6px;font-size:11px;color:#6f67e0;background:#f3f1ff;border-radius:5px;padding:2px 6px;font-weight:700}
+.task.t-once .task-time span{color:#b45309;background:#fff7ed}
+.task.t-paused .task-time span{color:#98a2b3;background:#f2f4f7}
+.task-main{min-width:0}
+.task-title{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.dev-ico{
+  width:30px;height:30px;border-radius:50%;background:#f1f4fb;color:#5b6475;
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 30px
+}
+.dev-ico svg{width:17px;height:17px}
+.dev-ico.online{background:rgba(0,150,107,.10);color:#00966B}
+.dev-ico.once{background:rgba(241,164,41,.14);color:#c47a00}
+.task-name{font-size:15.5px;font-weight:800;color:#101828;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:10.5px;font-weight:700;border-radius:5px;padding:2px 6px;line-height:1.5;white-space:nowrap}
+.chip.daily{color:#155eef;background:#eef4ff}
+.chip.workday{color:#6f67e0;background:#f3f1ff}
+.chip.once{color:#b45309;background:#fff7ed}
+.chip.weekend{color:#0e7490;background:#ecfeff}
+.chip.paused{color:#667085;background:#f2f4f7}
+.task-sub{font-size:12px;color:#98a2b3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task-rule{margin-top:5px;font-size:12px;color:#667085}
+.task-next{line-height:1.5}
+.task-next .lbl,.task-last .lbl{display:block;font-size:11px;color:#98a2b3;margin-bottom:4px}
+.task-next b{font-size:14px;color:#1f2a44;font-weight:800}
+.task-next .hint{display:block;font-size:11px;color:#98a2b3;margin-top:2px}
+.task-last{line-height:1.5}
+.pill{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;border-radius:5px;padding:3px 7px}
+.pill.ok{color:#00805f;background:#e8f7f1}
+.pill.fail{color:#b42318;background:#fef3f2}
+.pill.skip{color:#667085;background:#f2f4f7}
+.pill.idle{color:#b45309;background:#fff7ed}
+.dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}
+.last-hint{display:block;margin-top:4px;font-size:11px;color:#98a2b3}
+.switch{position:relative;width:40px;height:22px;display:inline-block;cursor:pointer}
+.switch input{opacity:0;width:0;height:0;position:absolute}
+.switch i{position:absolute;inset:0;background:#d7deea;border-radius:12px;transition:.18s}
+.switch i:after{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;background:#fff;border-radius:50%;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:.18s}
+.switch input:checked+i{background:#6f67e0}
+.switch input:checked+i:after{transform:translateX(18px)}
+.task-actions{display:flex;gap:6px;justify-content:flex-end}
+.mini{
+  height:30px;padding:0 9px;border:1px solid #d7deea;border-radius:7px;background:#fff;
+  font-size:12px;color:#1f2a44;cursor:pointer;white-space:nowrap
+}
+.mini.wake{border-color:#b7e4d3;color:#00805f;background:#fbfffd}
+.mini.danger{color:#b42318;border-color:#fecaca;background:#fffafa;padding:0 8px}
+
+/* ---------- 设备页 ---------- */
+.device-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.d-card{
+  background:#fff;border:1px solid #e5eaf3;border-radius:10px;padding:14px;
+  background:linear-gradient(145deg,#fff,#f4fbf8);position:relative;min-height:190px
+}
+.d-card.off{background:linear-gradient(145deg,#fff,#fff6f7)}
+.d-card.unknown{background:linear-gradient(145deg,#fff,#f8fafc)}
+.d-head{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:var(--text)}
+.d-dot{width:9px;height:9px;border-radius:50%;background:#98a2b3}
+.d-dot.on{background:#00966B}.d-dot.off{background:#ef4444}.d-dot.wake{background:#F1A429}
+.d-badge{
+  margin-left:auto;font-size:10.5px;font-weight:700;color:#F1A429;background:rgba(241,164,41,.13);
+  border-radius:20px;padding:3px 7px;display:flex;align-items:center;gap:4px;white-space:nowrap
+}
+.d-badge svg{width:12px;height:12px}
+.d-name{font-size:18px;font-weight:800;color:#101828;margin:12px 0 6px}
+.d-addr{font-size:12px;color:#5b6475;line-height:1.7}
+.d-sched{
+  margin-top:9px;background:#f5f3ff;border:1px solid #e6e2ff;border-radius:7px;padding:7px 9px;
+  font-size:11.5px;color:#5b42f3;display:flex;justify-content:space-between;gap:8px
+}
+.d-sched b{font-weight:800}
+.d-actions{display:flex;gap:6px;margin-top:12px}
+.d-actions .mini{flex:1;padding:0;font-size:11.5px}
+.d-actions .mini.edit{flex:0 0 44px}
+.d-actions .mini.del{flex:0 0 42px}
+
+/* ---------- 关于 ---------- */
+.about{
+  margin-top:18px;background:#fff;border:1px solid #d9e0ea;border-radius:6px;padding:12px 18px;
+  display:flex;align-items:center;gap:24px;box-shadow:0 1px 3px rgba(15,23,42,.04)
+}
+.about-title{display:flex;align-items:center;gap:7px;font-weight:800;color:var(--text);white-space:nowrap}
+.iicon{width:15px;height:15px;border:1.5px solid #667085;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#667085}
+.about-left{font-size:12px;line-height:1.7;color:#344054}
+.about-left a{color:#6f67e0;text-decoration:none}
+.about-right{margin-left:auto;font-size:12px;color:#344054;white-space:nowrap}
+.footer{text-align:right;font-size:11px;color:#98a2b3;padding:10px 2px 0}
+
+/* ---------- 弹窗 ---------- */
+.scrim{
+  position:fixed;inset:0;background:rgba(17,24,39,.42);backdrop-filter:blur(2.5px);z-index:100;
+  display:flex;align-items:center;justify-content:center;
+}
+.scrim.hidden{display:none}
+.modal{
+  width:940px;background:#fff;border-radius:12px;box-shadow:0 28px 70px rgba(15,23,42,.35);
+  overflow:hidden;display:flex;flex-direction:column;max-height:860px
+}
+.modal-head{height:58px;display:flex;align-items:center;padding:0 22px;border-bottom:1px solid #eef1f7}
+.modal-head h3{font-size:17px;font-weight:800;color:var(--ink)}
+.modal-head .sub{margin-left:10px;font-size:11.5px;color:#98a2b3}
+.modal-close{margin-left:auto;width:30px;height:30px;border:0;background:transparent;color:#98a2b3;font-size:19px;cursor:pointer}
+.modal-body{padding:18px 22px 6px;display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:20px;overflow:auto}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:13px 14px;align-content:start}
+.f{display:flex;flex-direction:column;gap:6px;min-width:0}
+.f.span2{grid-column:1/-1}
+.f label{font-size:12.5px;font-weight:700;color:var(--text)}
+.f label em{font-style:normal;color:#ef4444;margin-left:2px}
+.input,.select,.textarea{
+  height:40px;border:1px solid #d7deea;border-radius:8px;background:#fff;padding:0 11px;
+  outline:none;width:100%;color:#111827
+}
+.textarea{height:56px;padding:9px 11px;resize:none}
+.input:focus,.select:focus,.textarea:focus{border-color:#8b84ff;box-shadow:0 0 0 2px rgba(139,132,255,.16)}
+.input[disabled]{background:#f8fafc;color:#98a2b3}
+.segmented{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;background:#f4f5fa;border-radius:9px;padding:4px}
+.seg{
+  height:34px;border:0;background:transparent;border-radius:7px;font-size:12.5px;font-weight:700;
+  color:#667085;cursor:pointer
+}
+.seg.active{background:#6f67e0;color:#fff;box-shadow:0 4px 10px rgba(111,103,224,.22)}
+.weekdays{display:flex;gap:6px}
+.wday{
+  flex:1;height:34px;border:1px solid #d7deea;border-radius:7px;background:#fff;color:#475467;
+  font-size:12px;font-weight:700;cursor:pointer
+}
+.wday.on{background:#f3f1ff;border-color:#b7b0f4;color:#5b42f3}
+.wday em{font-style:normal;font-size:10px;color:#98a2b3;margin-right:3px}
+.range{display:flex;align-items:center;gap:8px}
+.range span{color:#98a2b3;font-size:11px}
+.toggles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.toggle-card{
+  border:1px solid #e5eaf3;border-radius:8px;padding:9px 10px;display:flex;align-items:center;
+  justify-content:space-between;gap:8px;background:#fbfcfe
+}
+.toggle-card span{font-size:11.5px;font-weight:700;color:#475467;line-height:1.3}
+.switch.sm{width:34px;height:19px}
+.switch.sm i:after{width:15px;height:15px}
+.switch.sm input:checked+i:after{transform:translateX(15px)}
+.hint-line{font-size:11px;color:#98a2b3;margin-top:-1px}
+
+.preview{
+  background:linear-gradient(160deg,#f7f5ff,#f2f7ff);border:1px solid #e4e0ff;border-radius:10px;
+  padding:16px;align-self:start
+}
+.preview h4{font-size:12px;color:#6f67e0;font-weight:800;letter-spacing:.5px;margin-bottom:14px}
+.pv-label{font-size:11px;color:#8a94a6}
+.pv-time{font-size:27px;font-weight:800;color:#1f1b4d;line-height:1.2;margin:2px 0 4px}
+.pv-hint{font-size:11.5px;color:#5b42f3}
+.pv-div{height:1px;background:#e4e0ff;margin:14px 0 12px}
+.pv-row{display:flex;align-items:center;justify-content:space-between;font-size:12px;padding:5px 0;color:#475467}
+.pv-row b{font-weight:700;color:#1f2a44}
+.pv-note{margin-top:10px;font-size:11px;color:#7b8494;line-height:1.7}
+.pv-badge{display:inline-block;margin-top:10px;font-size:10.5px;font-weight:700;color:#b45309;background:#fff7ed;border-radius:5px;padding:3px 7px}
+.modal-foot{height:64px;border-top:1px solid #eef1f7;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 22px}
+.modal-foot .btn{min-width:84px;height:38px}
+.modal-foot .btn.primary{background:#155eef}
+
+/* toast */
+.toast{
+  position:fixed;left:50%;top:84px;transform:translateX(-50%);background:#0f172a;color:#fff;
+  border-radius:8px;padding:10px 16px;font-size:12.5px;z-index:200;opacity:0;transition:.2s;pointer-events:none
+}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand"><span class="brand-mark"></span><span class="brand-name">iStoreOS</span></div>
+  <div class="menu-search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <span>搜索菜单</span>
+  </div>
+  <div class="nav">
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></span>首页</div>
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/></svg></span>网络向导</div>
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5M4 19h16"/><path d="M8 15v-4M12 15v-7M16 15v-2"/></svg></span>状态<span class="nav-arrow">›</span></div>
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.5-2.4 1a7 7 0 0 0-1.7-1L14.5 3h-4l-.4 2a7 7 0 0 0-1.6 1L6 5 4 8.5 6 10a7 7 0 0 0 0 2l-2 1.5L6 17l2.4-1a7 7 0 0 0 1.6 1l.4 2h4l.4-2a7 7 0 0 0 1.7-1L19 17l2-3.5L19 13"/></svg></span>系统<span class="nav-arrow">›</span></div>
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="2"/><path d="M9 7V5h6v2"/></svg></span>iStore</div>
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h16v11H4z"/><path d="M8 8V5h8v3M8 12h8"/></svg></span>Docker<span class="nav-arrow">›</span></div>
+    <div class="nav-item active"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg></span>服务<span class="nav-arrow">⌄</span></div>
+    <div class="nav-item sub">应用过滤</div>
+    <div class="nav-item sub">动态 DNS</div>
+    <div class="nav-item sub">硬盘休眠</div>
+    <div class="nav-item sub">局域网设备扫描</div>
+    <div class="nav-item sub active-sub">局域网设备唤醒</div>
+    <div class="nav-gap"></div>
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/></svg></span>网络存储</div>
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>网络<span class="nav-arrow">›</span></div>
+    <div class="nav-item"><span class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 17H6a4 4 0 0 1 0-8h1M14 7h4a4 4 0 0 1 0 8h-1"/><path d="M8 12h8"/></svg></span>退出</div>
+  </div>
+</aside>
+
+<div class="topband"></div>
+
+<main class="main">
+  <div class="plugin">
+    <div class="head-card">
+      <h1>局域网设备唤醒</h1>
+      <div class="head-tabs">
+        <button class="head-tab" id="tabDevices">设备管理 <span class="tab-count">10</span></button>
+        <button class="head-tab active" id="tabSchedules">定时任务 <span class="tab-count">6</span></button>
+      </div>
+    </div>
+
+    <!-- ================= 定时任务视图 ================= -->
+    <section id="viewSchedules">
+      <div class="toolbar">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input placeholder="搜索任务名称、设备或 IP">
+        </div>
+        <select class="filter-select">
+          <option>全部任务</option>
+          <option>已启用</option>
+          <option>已暂停</option>
+          <option>仅一次</option>
+        </select>
+        <div class="toolbar-right">
+          <button class="btn primary" id="btnNew">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            新建定时任务
+          </button>
+          <button class="btn ghost">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+            执行记录
+          </button>
+          <button class="btn">设置</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-ico blue">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+          </div>
+          <div><div class="stat-label">定时任务</div><div class="stat-value">6<small>个</small></div></div>
+        </div>
+        <div class="stat green">
+          <div class="stat-ico green">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 13l4 4L19 7"/></svg>
+          </div>
+          <div><div class="stat-label">已启用</div><div class="stat-value">5<small>个</small></div></div>
+        </div>
+        <div class="stat">
+          <div class="stat-ico orange">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </div>
+          <div><div class="stat-label">今日待执行</div><div class="stat-value">1<small>个</small></div></div>
+        </div>
+        <div class="stat">
+          <div class="stat-ico red">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 8l8 8M16 8l-8 8"/></svg>
+          </div>
+          <div><div class="stat-label">近 7 天失败</div><div class="stat-value">1<small>次</small></div></div>
+        </div>
+        <div class="stat purple">
+          <div class="stat-ico purple">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+          </div>
+          <div><div class="stat-label">下次执行</div><div class="stat-value">23:30<small>今晚</small></div></div>
+        </div>
+      </div>
+
+      <!-- 今天 -->
+      <div class="group">
+        <div class="group-head"><span class="g-title">今天</span><span class="g-date">12 月 2 日 · 周三</span><span class="g-count">2 个任务</span></div>
+
+        <article class="task t-online">
+          <div class="task-time"><b>08:00</b><span>每天</span></div>
+          <div class="task-main">
+            <div class="task-title">
+              <span class="dev-ico online"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><circle cx="7" cy="7.5" r=".9"/><circle cx="7" cy="16.5" r=".9"/></svg></span>
+              <span class="task-name">NAS 每日开机</span>
+              <span class="chip daily">每天</span>
+            </div>
+            <div class="task-sub">NAS · 10.0.0.13 · 24:5E:BE:11:8A:20</div>
+            <div class="task-rule">每天 08:00 唤醒 · 失败重试 2 次 · 唤醒后自动检测</div>
+          </div>
+          <div class="task-next"><span class="lbl">下次执行</span><b>明天 08:00</b><span class="hint">12 小时 45 分后</span></div>
+          <div class="task-last"><span class="lbl">上次结果</span><span class="pill ok"><i class="dot"></i>成功</span><span class="last-hint">今天 08:00 · 用时 42 秒</span></div>
+          <label class="switch"><input type="checkbox" checked><i></i></label>
+          <div class="task-actions"><button class="mini wake">立即唤醒</button><button class="mini">编辑</button><button class="mini danger">删除</button></div>
+        </article>
+
+        <article class="task t-once">
+          <div class="task-time"><b>23:30</b><span>仅一次</span></div>
+          <div class="task-main">
+            <div class="task-title">
+              <span class="dev-ico once"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></span>
+              <span class="task-name">渲染机 · 今晚出图</span>
+              <span class="chip once">仅一次</span>
+            </div>
+            <div class="task-sub">台式电脑 · 10.0.0.12 · 00:1A:2B:3C:4D:5E</div>
+            <div class="task-rule">2026-12-02 23:30 唤醒 · 执行后自动停用</div>
+          </div>
+          <div class="task-next"><span class="lbl">下次执行</span><b>今晚 23:30</b><span class="hint">4 小时 15 分后</span></div>
+          <div class="task-last"><span class="lbl">上次结果</span><span class="pill idle"><i class="dot"></i>未执行</span><span class="last-hint">一次性任务</span></div>
+          <label class="switch"><input type="checkbox" checked><i></i></label>
+          <div class="task-actions"><button class="mini wake">立即唤醒</button><button class="mini">编辑</button><button class="mini danger">删除</button></div>
+        </article>
+      </div>
+
+      <!-- 明天 -->
+      <div class="group">
+        <div class="group-head"><span class="g-title">明天</span><span class="g-date">12 月 3 日 · 周四</span><span class="g-count">2 个任务</span></div>
+
+        <article class="task t-online">
+          <div class="task-time"><b>07:30</b><span>工作日</span></div>
+          <div class="task-main">
+            <div class="task-title">
+              <span class="dev-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg></span>
+              <span class="task-name">办公室台式机 · 早班</span>
+              <span class="chip workday">工作日</span>
+            </div>
+            <div class="task-sub">台式电脑 · 10.0.0.21 · 00:1A:2B:3C:4D:5E</div>
+            <div class="task-rule">周一至周五 07:30 唤醒 · 仅离线时执行 · 失败重试 2 次</div>
+          </div>
+          <div class="task-next"><span class="lbl">下次执行</span><b>明天 07:30</b><span class="hint">12 小时 15 分后</span></div>
+          <div class="task-last"><span class="lbl">上次结果</span><span class="pill ok"><i class="dot"></i>成功</span><span class="last-hint">今天 07:30 · 用时 38 秒</span></div>
+          <label class="switch"><input type="checkbox" checked><i></i></label>
+          <div class="task-actions"><button class="mini wake">立即唤醒</button><button class="mini">编辑</button><button class="mini danger">删除</button></div>
+        </article>
+
+        <article class="task t-online">
+          <div class="task-time"><b>09:00</b><span>每天</span></div>
+          <div class="task-main">
+            <div class="task-title">
+              <span class="dev-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><circle cx="7" cy="7.5" r=".9"/><circle cx="7" cy="16.5" r=".9"/></svg></span>
+              <span class="task-name">家用服务器 · 日间保活</span>
+              <span class="chip daily">每天</span>
+            </div>
+            <div class="task-sub">服务器 · 10.0.0.33 · 9C:6B:00:2F:1D:44</div>
+            <div class="task-rule">每天 09:00 唤醒 · 在线则跳过 · 唤醒后自动检测</div>
+          </div>
+          <div class="task-next"><span class="lbl">下次执行</span><b>明天 09:00</b><span class="hint">13 小时 45 分后</span></div>
+          <div class="task-last"><span class="lbl">上次结果</span><span class="pill skip"><i class="dot"></i>跳过</span><span class="last-hint">今天 09:00 · 设备已在线</span></div>
+          <label class="switch"><input type="checkbox" checked><i></i></label>
+          <div class="task-actions"><button class="mini wake">立即唤醒</button><button class="mini">编辑</button><button class="mini danger">删除</button></div>
+        </article>
+      </div>
+
+      <!-- 本周稍后 -->
+      <div class="group">
+        <div class="group-head"><span class="g-title">本周稍后</span><span class="g-date">12 月 4 日 – 12 月 6 日</span><span class="g-count">2 个任务</span></div>
+
+        <article class="task t-online">
+          <div class="task-time"><b>19:30</b><span>自定义</span></div>
+          <div class="task-main">
+            <div class="task-title">
+              <span class="dev-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 11h4M6 7h5a3 3 0 0 1 2 5l-1 1h-1v2h-3v-2H7a3 3 0 0 1-1-6z"/><circle cx="16.5" cy="9" r="1"/><circle cx="18.5" cy="12" r="1"/><circle cx="16.5" cy="15" r="1"/><path d="M13 13h3l3 4c.5.8 0 2-1 2h-1l-1.5-2"/></svg></span>
+              <span class="task-name">游戏机 · 战局预热</span>
+              <span class="chip weekend">周二 / 四 / 六</span>
+            </div>
+            <div class="task-sub">游戏主机 · 10.0.0.41 · 8C:85:90:AA:12:7F</div>
+            <div class="task-rule">每周二、周四、周六 19:30 唤醒 · 失败重试 1 次</div>
+          </div>
+          <div class="task-next"><span class="lbl">下次执行</span><b>明天 19:30</b><span class="hint">24 小时 15 分后</span></div>
+          <div class="task-last"><span class="lbl">上次结果</span><span class="pill fail"><i class="dot"></i>失败</span><span class="last-hint">昨天 19:30 · 重试 1 次未上线</span></div>
+          <label class="switch"><input type="checkbox" checked><i></i></label>
+          <div class="task-actions"><button class="mini wake">立即唤醒</button><button class="mini">编辑</button><button class="mini danger">删除</button></div>
+        </article>
+
+        <article class="task t-paused paused">
+          <div class="task-time"><b>10:00</b><span>周末</span></div>
+          <div class="task-main">
+            <div class="task-title">
+              <span class="dev-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="13" rx="1.5"/><path d="M8 21h8M12 18v3"/><path d="M8 9h2M14 9h2M8 12h8"/></svg></span>
+              <span class="task-name">客厅电视 · 周末早场</span>
+              <span class="chip weekend">周末</span>
+              <span class="chip paused">已暂停</span>
+            </div>
+            <div class="task-sub">电视设备 · 10.0.0.52 · 5C:AA:FD:09:31:2B</div>
+            <div class="task-rule">周六、周日 10:00 唤醒 · 当前已暂停</div>
+          </div>
+          <div class="task-next"><span class="lbl">下次执行</span><b>—</b><span class="hint">暂停中</span></div>
+          <div class="task-last"><span class="lbl">上次结果</span><span class="pill skip"><i class="dot"></i>已暂停</span><span class="last-hint">11 月 30 日 10:00</span></div>
+          <label class="switch"><input type="checkbox"><i></i></label>
+          <div class="task-actions"><button class="mini wake">立即唤醒</button><button class="mini">编辑</button><button class="mini danger">删除</button></div>
+        </article>
+      </div>
+
+      <div class="about">
+        <div class="about-title"><span class="iicon">i</span>关于插件</div>
+        <div class="about-left">
+          <div>项目地址：<a>https://github.com/adminchenyu/LAN-Wake</a></div>
+          <div>定时服务：cron 心跳运行中 · 补跑窗口 30 分钟 · 日志保留 50 条</div>
+        </div>
+        <div class="about-right">Copyright © 2026 chenyu. All Rights Reserved.</div>
+      </div>
+      <div class="footer">Powered by LuCI istoreos-24.10 branch (25.220.17796-9a38f14) / ArgonTheme v2.2.12.2 / iStoreOS 24.10.4</div>
+    </section>
+
+    <!-- ================= 设备视图 ================= -->
+    <section id="viewDevices" style="display:none">
+      <div class="toolbar">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input placeholder="搜索设备名称、IP 或 MAC 地址">
+        </div>
+        <select class="filter-select"><option>全部设备</option><option>在线</option><option>离线</option></select>
+        <div class="toolbar-right">
+          <button class="btn primary">添加设备</button>
+          <button class="btn">刷新状态</button>
+          <button class="btn">设置</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="stat-ico blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="6" height="6" rx="1"/><rect x="15" y="4" width="6" height="6" rx="1"/><rect x="9" y="14" width="6" height="6" rx="1"/><path d="M6 10v3h12v-3M12 13v1"/></svg></div><div><div class="stat-label">设备总数</div><div class="stat-value">10<small>台</small></div></div></div>
+        <div class="stat green"><div class="stat-ico green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 13l4 4L19 7"/></svg></div><div><div class="stat-label">在线设备</div><div class="stat-value">3<small>台</small></div></div></div>
+        <div class="stat"><div class="stat-ico red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 8l8 8M16 8l-8 8"/></svg></div><div><div class="stat-label">离线设备</div><div class="stat-value">5<small>台</small></div></div></div>
+        <div class="stat"><div class="stat-ico orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div><div><div class="stat-label">正在唤醒</div><div class="stat-value">1<small>台</small></div></div></div>
+        <div class="stat"><div class="stat-ico" style="background:#98a2b3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4"/><path d="M12 17h.01"/></svg></div><div><div class="stat-label">未知状态</div><div class="stat-value">1<small>台</small></div></div></div>
+      </div>
+
+      <div class="device-grid">
+        <div class="d-card">
+          <div class="d-head"><span class="d-dot on"></span>在线<span class="d-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/></svg>定时 1 条</span></div>
+          <div class="d-name">NAS</div>
+          <div class="d-addr">10.0.0.13<br>24:5E:BE:11:8A:20</div>
+          <div class="d-sched"><span>下次唤醒</span><b>明天 08:00</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+        <div class="d-card off">
+          <div class="d-head"><span class="d-dot off"></span>离线<span class="d-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/></svg>定时 2 条</span></div>
+          <div class="d-name">办公室台式机</div>
+          <div class="d-addr">10.0.0.21<br>00:1A:2B:3C:4D:5E</div>
+          <div class="d-sched"><span>下次唤醒</span><b>明天 07:30</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+        <div class="d-card">
+          <div class="d-head"><span class="d-dot on"></span>在线<span class="d-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/></svg>定时 1 条</span></div>
+          <div class="d-name">家用服务器</div>
+          <div class="d-addr">10.0.0.33<br>9C:6B:00:2F:1D:44</div>
+          <div class="d-sched"><span>下次唤醒</span><b>明天 09:00</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+        <div class="d-card unknown">
+          <div class="d-head"><span class="d-dot wake"></span>唤醒中<span class="d-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/></svg>定时 1 条</span></div>
+          <div class="d-name">渲染机</div>
+          <div class="d-addr">10.0.0.12<br>00:1A:2B:3C:4D:5E</div>
+          <div class="d-sched"><span>下次唤醒</span><b>今晚 23:30</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒中</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+        <div class="d-card off">
+          <div class="d-head"><span class="d-dot off"></span>离线<span class="d-badge" style="color:#98a2b3;background:#f2f4f7"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/></svg>定时 1 条</span></div>
+          <div class="d-name">客厅电视</div>
+          <div class="d-addr">10.0.0.52<br>5C:AA:FD:09:31:2B</div>
+          <div class="d-sched" style="background:#f7f8fb;border-color:#e6eaf3;color:#98a2b3"><span>定时任务</span><b>已暂停</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+
+        <div class="d-card">
+          <div class="d-head"><span class="d-dot on"></span>在线<span class="d-badge" style="color:#98a2b3;background:#f2f4f7">未设定时</span></div>
+          <div class="d-name">主路由</div>
+          <div class="d-addr">10.0.0.1<br>1C:BD:B9:2A:44:01</div>
+          <div class="d-sched" style="background:#f7f8fb;border-color:#e6eaf3;color:#98a2b3"><span>定时任务</span><b>—</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+        <div class="d-card off">
+          <div class="d-head"><span class="d-dot off"></span>离线<span class="d-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/></svg>定时 1 条</span></div>
+          <div class="d-name">虚拟机 · 编译机</div>
+          <div class="d-addr">10.0.0.10<br>52:54:00:7E:31:0A</div>
+          <div class="d-sched"><span>下次唤醒</span><b>周一 08:00</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+        <div class="d-card off">
+          <div class="d-head"><span class="d-dot off"></span>离线<span class="d-badge" style="color:#98a2b3;background:#f2f4f7">未设定时</span></div>
+          <div class="d-name">笔记本</div>
+          <div class="d-addr">10.0.0.36<br>3C:52:82:04:66:A8</div>
+          <div class="d-sched" style="background:#f7f8fb;border-color:#e6eaf3;color:#98a2b3"><span>定时任务</span><b>—</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+        <div class="d-card off">
+          <div class="d-head"><span class="d-dot off"></span>离线<span class="d-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M19 3l3 3"/></svg>定时 1 条</span></div>
+          <div class="d-name">游戏机</div>
+          <div class="d-addr">10.0.0.41<br>8C:85:90:AA:12:7F</div>
+          <div class="d-sched"><span>下次唤醒</span><b>明天 19:30</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+        <div class="d-card unknown">
+          <div class="d-head"><span class="d-dot"></span>未检测<span class="d-badge" style="color:#98a2b3;background:#f2f4f7">未设定时</span></div>
+          <div class="d-name">迷你主机</div>
+          <div class="d-addr">10.0.0.60<br>A8:BD:27:11:9C:3E</div>
+          <div class="d-sched" style="background:#f7f8fb;border-color:#e6eaf3;color:#98a2b3"><span>定时任务</span><b>—</b></div>
+          <div class="d-actions"><button class="mini wake">唤醒</button><button class="mini edit">编辑</button><button class="mini del">删除</button></div>
+        </div>
+      </div>
+
+      <div class="about">
+        <div class="about-title"><span class="iicon">i</span>关于插件</div>
+        <div class="about-left">
+          <div>项目地址：<a>https://github.com/adminchenyu/LAN-Wake</a></div>
+          <div>设备卡片会显示定时徽标与“下次唤醒”，点击“编辑”可查看该设备的全部定时任务。</div>
+        </div>
+        <div class="about-right">Copyright © 2026 chenyu. All Rights Reserved.</div>
+      </div>
+      <div class="footer">Powered by LuCI istoreos-24.10 branch (25.220.17796-9a38f14) / ArgonTheme v2.2.12.2 / iStoreOS 24.10.4</div>
+    </section>
+  </div>
+</main>
+
+<!-- ================= 新建定时任务弹窗 ================= -->
+<div class="scrim hidden" id="scrim">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>新建定时任务</h3>
+      <span class="sub">保存后由调度器按计划自动唤醒</span>
+      <button class="modal-close" id="btnClose">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form">
+        <div class="f span2">
+          <label>任务名称<em>*</em></label>
+          <input class="input" value="办公室台式机 · 早班">
+        </div>
+        <div class="f span2">
+          <label>目标设备<em>*</em></label>
+          <select class="select">
+            <option>办公室台式机 · 10.0.0.21 · 00:1A:2B:3C:4D:5E</option>
+            <option>家用服务器 · 10.0.0.33</option>
+            <option>NAS · 10.0.0.13</option>
+          </select>
+        </div>
+        <div class="f">
+          <label>执行时间<em>*</em></label>
+          <input class="input" type="time" value="07:30">
+        </div>
+        <div class="f">
+          <label>失败重试</label>
+          <select class="select">
+            <option>重试 1 次</option>
+            <option selected>重试 2 次（间隔 60 秒）</option>
+            <option>重试 3 次</option>
+            <option>不重试</option>
+          </select>
+        </div>
+        <div class="f span2">
+          <label>重复规则<em>*</em></label>
+          <div class="segmented">
+            <button class="seg">仅一次</button>
+            <button class="seg">每天</button>
+            <button class="seg">工作日</button>
+            <button class="seg">周末</button>
+            <button class="seg active">自定义</button>
+          </div>
+        </div>
+        <div class="f span2">
+          <label>自定义星期</label>
+          <div class="weekdays">
+            <button class="wday on"><em>一</em>周一</button>
+            <button class="wday on"><em>二</em>周二</button>
+            <button class="wday on"><em>三</em>周三</button>
+            <button class="wday on"><em>四</em>周四</button>
+            <button class="wday on"><em>五</em>周五</button>
+            <button class="wday"><em>六</em>周六</button>
+            <button class="wday"><em>日</em>周日</button>
+          </div>
+          <div class="hint-line">当前规则：每周一至周五 07:30 唤醒</div>
+        </div>
+        <div class="f">
+          <label>生效日期</label>
+          <div class="range">
+            <input class="input" type="date" value="2026-12-02">
+            <span>至</span>
+            <input class="input" type="date" value="2027-06-30">
+          </div>
+        </div>
+        <div class="f">
+          <label>日志与记录</label>
+          <select class="select"><option>保留最近 50 条执行记录</option><option>不记录</option></select>
+        </div>
+        <div class="f span2">
+          <label>执行选项</label>
+          <div class="toggles">
+            <div class="toggle-card"><span>仅离线时唤醒</span><label class="switch sm"><input type="checkbox" checked><i></i></label></div>
+            <div class="toggle-card"><span>唤醒后自动检测</span><label class="switch sm"><input type="checkbox" checked><i></i></label></div>
+            <div class="toggle-card"><span>启用任务</span><label class="switch sm"><input type="checkbox" checked><i></i></label></div>
+          </div>
+        </div>
+        <div class="f span2">
+          <label>备注</label>
+          <textarea class="textarea" placeholder="可选，例如：办公日提前开机，避免远程桌面等待">办公日提前开机，避免远程桌面等待</textarea>
+        </div>
+      </div>
+
+      <aside class="preview">
+        <h4>计划预览</h4>
+        <div class="pv-label">下次执行</div>
+        <div class="pv-time">明天 07:30</div>
+        <div class="pv-hint">距现在约 12 小时 15 分</div>
+        <div class="pv-div"></div>
+        <div class="pv-row"><span>12 月 4 日 · 周五</span><b>07:30</b></div>
+        <div class="pv-row"><span>12 月 7 日 · 周一</span><b>07:30</b></div>
+        <div class="pv-row"><span>12 月 8 日 · 周二</span><b>07:30</b></div>
+        <div class="pv-div"></div>
+        <div class="pv-row"><span>生效区间</span><b>12-02 → 06-30</b></div>
+        <div class="pv-row"><span>失败重试</span><b>2 次 / 60 秒</b></div>
+        <div class="pv-row"><span>在线跳过</span><b>已开启</b></div>
+        <div class="pv-note">计划由 cron 心跳每分钟检查一次；路由器重启后 30 分钟内可补跑。</div>
+        <span class="pv-badge">保存后立即生效</span><div class="pv-div"></div><div class="pv-label" style="margin-bottom:6px">最近执行</div><div class="pv-row"><span>今天 07:30</span><b style="color:#00805f">成功 · 38 秒</b></div><div class="pv-row"><span>昨天 07:30</span><b style="color:#b42318">失败 · 已重试 2 次</b></div><div class="pv-note">失败原因：目标设备未在规定时间内上线。</div>
+      </aside>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btnCancel">取消</button>
+      <button class="btn primary" id="btnSave">保存任务</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">定时任务已保存，下次执行 明天 07:30</div>
+
+<script>
+(function(){
+  var scrim = document.getElementById('scrim');
+  var toast = document.getElementById('toast');
+  var tabDevices = document.getElementById('tabDevices');
+  var tabSchedules = document.getElementById('tabSchedules');
+  var viewDevices = document.getElementById('viewDevices');
+  var viewSchedules = document.getElementById('viewSchedules');
+
+  function setView(v){
+    var isDev = v === 'devices';
+    viewDevices.style.display = isDev ? '' : 'none';
+    viewSchedules.style.display = isDev ? 'none' : '';
+    tabDevices.classList.toggle('active', isDev);
+    tabSchedules.classList.toggle('active', !isDev);
+  }
+
+  function openModal(){
+    scrim.classList.remove('hidden');
+    document.getElementById('scrim').scrollTop = 0;
+  }
+  function closeModal(){ scrim.classList.add('hidden'); }
+
+  tabDevices.addEventListener('click', function(){ setView('devices'); });
+  tabSchedules.addEventListener('click', function(){ setView('schedules'); });
+  document.getElementById('btnNew').addEventListener('click', openModal);
+  document.getElementById('btnClose').addEventListener('click', closeModal);
+  document.getElementById('btnCancel').addEventListener('click', closeModal);
+  document.getElementById('btnSave').addEventListener('click', function(){
+    closeModal();
+    toast.classList.add('show');
+    setTimeout(function(){ toast.classList.remove('show'); }, 2600);
+  });
+  scrim.addEventListener('click', function(e){ if (e.target === scrim) closeModal(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeModal(); });
+
+  // 分段按钮 / 星期 / 开关演示
+  document.querySelectorAll('.seg').forEach(function(b){
+    b.addEventListener('click', function(){
+      document.querySelectorAll('.seg').forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active');
+    });
+  });
+  document.querySelectorAll('.wday').forEach(function(b){
+    b.addEventListener('click', function(){ b.classList.toggle('on'); });
+  });
+
+  // 支持 #new / #devices 直接进入对应状态（用于截图）
+  if (location.hash === '#devices') setView('devices');
+  if (location.hash === '#new') openModal();
+  window.addEventListener('hashchange', function(){
+    if (location.hash === '#new') openModal(); else closeModal();
+  });
+})();
+</script>
+</body>
+</html>
+
+
