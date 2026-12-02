@@ -13,12 +13,12 @@
 
 ## 安装包
 
-`dist/luci-app-lan-wake_1.2.0-2_all.ipk`
+`dist/luci-app-lan-wake_1.2.0-r2_all.ipk`
 
 校验：
 
 ```sh
-sha256sum luci-app-lan-wake_1.2.0-2_all.ipk
+sha256sum luci-app-lan-wake_1.2.0-r2_all.ipk
 ```
 
 发布包由 GitHub Actions 使用 OpenWrt SDK 构建，具体哈希以 Release 附件 `SHA256SUMS` 为准。
@@ -30,10 +30,10 @@ sha256sum luci-app-lan-wake_1.2.0-2_all.ipk
 cp /etc/config/lan_wake /tmp/lan_wake.bak.$(date +%s)
 
 # 2. 上传 ipk 到路由器 /tmp 后安装（覆盖升级）
-opkg install /tmp/luci-app-lan-wake_1.2.0-2_all.ipk
+opkg install /tmp/luci-app-lan-wake_1.2.0-r2_all.ipk
 
 # 已安装同版本、需要强制重装时
-opkg install --force-reinstall /tmp/luci-app-lan-wake_1.2.0-2_all.ipk
+opkg install --force-reinstall /tmp/luci-app-lan-wake_1.2.0-r2_all.ipk
 
 # 3. 重启相关服务并清 LuCI 缓存
 /etc/init.d/rpcd restart
@@ -97,6 +97,7 @@ sed -i '/# lan-wake scheduler begin/,/# lan-wake scheduler end/d' /etc/crontabs/
 - 在线判断与结果验证依赖设备配置的 IP 能被 ping 通；未配置 IP 时只发送唤醒包，无法验证。
 - 唤醒成功不等于系统已就绪，验证只代表网络可达。
 - 本次无 OpenWrt 真机/QEMU 运行验证，发布前仅完成 shell 语法、JS 语法与 ipk 结构校验。
+
 
 
 

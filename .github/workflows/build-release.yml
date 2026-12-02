@@ -40,7 +40,7 @@ jobs:
       - name: Collect packages
         run: |
           mkdir -p release
-          find "$GITHUB_WORKSPACE" -path '*/bin/packages/*' -name '*.ipk' -exec cp -v {} release/ \;
+          find "$GITHUB_WORKSPACE" -path '*/bin/packages/*' -name 'luci-app-lan-wake_*.ipk' -exec cp -v {} release/ \;
           cd release
           sha256sum *.ipk > SHA256SUMS
           cat SHA256SUMS
@@ -75,3 +75,4 @@ jobs:
             release/*.ipk
             release/SHA256SUMS
           fail_on_unmatched_files: true
+
