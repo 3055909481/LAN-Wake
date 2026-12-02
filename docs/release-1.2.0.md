@@ -21,7 +21,7 @@
 sha256sum luci-app-lan-wake_1.2.0-1_all.ipk
 ```
 
-当前发布包 SHA256：`819AEB0FDCAD5EEE57A0A9167B45D994C80BA872E7F5DACFB55393B16C94E8CC`（43516 字节）。
+当前发布包 SHA256：`5C5F248BED6F50492072C5A8D0EDA8090F5A62BB4022169745FFD1465E501A97`（43537 字节）。
 
 ## 升级步骤（保留配置）
 
@@ -97,4 +97,5 @@ sed -i '/# lan-wake scheduler begin/,/# lan-wake scheduler end/d' /etc/crontabs/
 - 在线判断与结果验证依赖设备配置的 IP 能被 ping 通；未配置 IP 时只发送唤醒包，无法验证。
 - 唤醒成功不等于系统已就绪，验证只代表网络可达。
 - 本次无 OpenWrt 真机/QEMU 运行验证，发布前仅完成 shell 语法、JS 语法与 ipk 结构校验。
+
 

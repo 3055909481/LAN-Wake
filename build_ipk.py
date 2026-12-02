@@ -46,8 +46,17 @@ def add_file(tar, source, arcname, mode=None):
 
 def add_tree(tar, base):
     base = Path(base)
+    root = tarfile.TarInfo("./")
+    root.type = tarfile.DIRTYPE
+    root.mode = 0o755
+    root.uid = 0
+    root.gid = 0
+    root.uname = "root"
+    root.gname = "root"
+    root.mtime = int(time.time())
+    tar.addfile(root)
     for path in sorted(base.rglob("*")):
-        rel = path.relative_to(base).as_posix()
+        rel = "./" + path.relative_to(base).as_posix()
         if path.is_dir():
             info = tarfile.TarInfo(rel)
             info.type = tarfile.DIRTYPE
