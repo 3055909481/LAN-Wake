@@ -11,8 +11,8 @@
 <p align="center">
   <img alt="OpenWrt" src="https://img.shields.io/badge/OpenWrt-LuCI-blue">
   <img alt="iStoreOS" src="https://img.shields.io/badge/iStoreOS-supported-6c5ce7">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.1-brightgreen">
-  <img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-lightgrey">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-brightgreen">
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-lightgrey">
 </p>
 
 ---
@@ -74,6 +74,15 @@
 - 唤醒后自动进入“唤醒中”状态
 - 唤醒后自动轮询检测设备是否上线
 
+### 定时任务
+
+- 一台设备可配置多条定时唤醒任务
+- 支持仅执行一次、每天、工作日、周末、自定义星期
+- 支持生效开始/结束日期
+- 支持设备在线时跳过、失败重试、唤醒后自动验证
+- 支持补跑窗口（默认 30 分钟）与执行记录
+- 旧版每设备定时配置自动迁移
+
 ### 界面体验
 
 - 现代化卡片式界面
@@ -92,7 +101,7 @@
 
 ```sh
 opkg update
-opkg install luci-app-lan-wake_1.1.1-1_all.ipk
+opkg install luci-app-lan-wake_1.2.0-1_all.ipk
 ```
 
 安装完成后，在 LuCI 中进入：
