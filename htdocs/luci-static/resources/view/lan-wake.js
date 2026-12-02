@@ -907,7 +907,8 @@ function showBlurModal(root, title, content, cls) {
 	state.modalOpen = true;
 	state.modalRoot = root;
 	setMainBlur(root, true);
-	ui.showModal(title, content, cls);
+	var classes = String(cls || '').split(/\s+/).filter(Boolean);
+	ui.showModal.apply(ui, [ title, content ].concat(classes));
 
 	if (state.modalBlurTimer)
 		window.clearInterval(state.modalBlurTimer);
