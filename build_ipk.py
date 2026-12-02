@@ -89,28 +89,6 @@ def add_binary(tar, name, data, mode=0o644):
     tar.addfile(info, io.BytesIO(data))
 
 
-def write_ar_member(out, name, data, mode=0o100644):
-    if name.startswith("./"):
-        name = name[2:]
-    if len(name) > 16:
-        raise ValueError(f"ar member name too long: {name}")
-    header = (
-        f"{name:<16}"
-        f"{int(time.time()):<12}"
-        f"{0:<6}"
-        f"{0:<6}"
-        f"{mode:<8o}"
-        f"{len(data):<10}"
-        "`\n"
-    ).encode("ascii")
-    if len(header) != 60:
-        raise ValueError("invalid ar header size")
-    out.write(header)
-    out.write(data)
-    if len(data) % 2:
-        out.write(b"\n")
-
-
 def main():
     DIST.mkdir(exist_ok=True)
     TMP.mkdir()
@@ -161,11 +139,14 @@ def main():
     debian_binary.write_bytes(b"2.0\n")
 
     ipk = DIST / f"{PKG}_{VERSION}-{RELEASE}_{ARCH}.ipk"
-    with ipk.open("wb") as out:
-        out.write(b"!<arch>\n")
-        write_ar_member(out, "debian-binary", debian_binary.read_bytes())
-        write_ar_member(out, "control.tar.gz", control_tgz.read_bytes())
-        write_ar_member(out, "data.tar.gz", data_tgz.read_bytes())
+    gz_tar(
+        ipk,
+        lambda tar: (
+            add_binary(tar, "./debian-binary", debian_binary.read_bytes()),
+            add_binary(tar, "./data.tar.gz", data_tgz.read_bytes()),
+            add_binary(tar, "./control.tar.gz", control_tgz.read_bytes()),
+        ),
+    )
     print(ipk)
     shutil.rmtree(TMP, ignore_errors=True)
 
