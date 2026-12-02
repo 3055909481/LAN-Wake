@@ -10,15 +10,16 @@
 - 旧版每设备 `schedule_enabled/schedule_time/schedule_repeat/schedule_days` 自动迁移为独立任务，原字段清空。
 - 修复构建脚本：`.ipk` 恢复为 OpenWrt opkg 可识别的 gzip tar 包格式（`./debian-binary` + `./data.tar.gz` + `./control.tar.gz`）。
 - 许可证元数据统一为 GPL-3.0，与仓库 `LICENSE` 一致。
+- r8：定时任务中心界面与高保真原型对齐，修复 LuCI 主题覆盖标题字号与按钮样式的问题，统计卡、工具栏、分组头、任务行和关于区样式统一。
 
 ## 安装包
 
-`dist/luci-app-lan-wake_1.2.0-r7_all.ipk`
+`dist/luci-app-lan-wake_1.2.0-r8_all.ipk`
 
 校验：
 
 ```sh
-sha256sum luci-app-lan-wake_1.2.0-r7_all.ipk
+sha256sum luci-app-lan-wake_1.2.0-r8_all.ipk
 ```
 
 发布包由 GitHub Actions 使用 OpenWrt SDK 构建，具体哈希以 Release 附件 `SHA256SUMS` 为准。
@@ -30,10 +31,10 @@ sha256sum luci-app-lan-wake_1.2.0-r7_all.ipk
 cp /etc/config/lan_wake /tmp/lan_wake.bak.$(date +%s)
 
 # 2. 上传 ipk 到路由器 /tmp 后安装（覆盖升级）
-opkg install /tmp/luci-app-lan-wake_1.2.0-r7_all.ipk
+opkg install /tmp/luci-app-lan-wake_1.2.0-r8_all.ipk
 
 # 已安装同版本、需要强制重装时
-opkg install --force-reinstall /tmp/luci-app-lan-wake_1.2.0-r7_all.ipk
+opkg install --force-reinstall /tmp/luci-app-lan-wake_1.2.0-r8_all.ipk
 
 # 3. 重启相关服务并清 LuCI 缓存
 /etc/init.d/rpcd restart

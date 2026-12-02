@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-lan-wake
 PKG_VERSION:=1.2.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 
 LUCI_TITLE:=Wake-on-LAN
 LUCI_DESCRIPTION:=Wake-on-LAN with a scheduled wake task center for iStoreOS / OpenWrt

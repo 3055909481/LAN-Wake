@@ -9,7 +9,7 @@ from pathlib import Path
 
 PKG = "luci-app-lan-wake"
 VERSION = "1.2.0"
-RELEASE = "7"
+RELEASE = "8"
 ARCH = "all"
 
 ROOT = Path(__file__).resolve().parent
