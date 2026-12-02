@@ -56,7 +56,8 @@ def add_tree(tar, base):
     root.mtime = int(time.time())
     tar.addfile(root)
     for path in sorted(base.rglob("*")):
-        rel = "./" + path.relative_to(base).as_posix()
+        rel_path = path.relative_to(base).as_posix()
+        rel = "./" + rel_path
         if path.is_dir():
             info = tarfile.TarInfo(rel)
             info.type = tarfile.DIRTYPE
@@ -69,7 +70,7 @@ def add_tree(tar, base):
             tar.addfile(info)
             continue
         mode = 0o644
-        if rel in {
+        if rel_path in {
             "etc/uci-defaults/90_luci-app-lan-wake",
             "etc/uci-defaults/91_lan_wake_schedule_migrate",
             "usr/libexec/lan-wake-update-mac-vendors.sh",
@@ -162,3 +163,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
