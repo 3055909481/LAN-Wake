@@ -8,7 +8,7 @@
 - 支持设备在线跳过、失败重试、唤醒后 ping 验证、补跑窗口（默认 30 分钟）、执行记录（默认保留 50 条）。
 - 设备页新增定时任务徽标与「下次唤醒」，设备编辑弹窗改为跳转「定时任务」统一管理。
 - 旧版每设备 `schedule_enabled/schedule_time/schedule_repeat/schedule_days` 自动迁移为独立任务，原字段清空。
-- 修复构建脚本：`.ipk` 现在输出标准 `ar` 归档（此前为 gzip tar，opkg 无法安装）。
+- 修复构建脚本：`.ipk` 恢复为 OpenWrt opkg 可识别的 gzip tar 包格式（`./debian-binary` + `./data.tar.gz` + `./control.tar.gz`）。
 - 许可证元数据统一为 GPL-3.0，与仓库 `LICENSE` 一致。
 
 ## 安装包
@@ -20,6 +20,8 @@
 ```sh
 sha256sum luci-app-lan-wake_1.2.0-1_all.ipk
 ```
+
+当前发布包 SHA256：`819AEB0FDCAD5EEE57A0A9167B45D994C80BA872E7F5DACFB55393B16C94E8CC`（43516 字节）。
 
 ## 升级步骤（保留配置）
 
@@ -94,4 +96,5 @@ sed -i '/# lan-wake scheduler begin/,/# lan-wake scheduler end/d' /etc/crontabs/
 - 调度精度为 1 分钟；路由器时间需正确（NTP 同步）。
 - 在线判断与结果验证依赖设备配置的 IP 能被 ping 通；未配置 IP 时只发送唤醒包，无法验证。
 - 唤醒成功不等于系统已就绪，验证只代表网络可达。
-- 本次无 OpenWrt 真机/QEMU 运行验证，发布前仅完成 shell 语法、JS 语法、ipk 结构与 ar 格式校验。
+- 本次无 OpenWrt 真机/QEMU 运行验证，发布前仅完成 shell 语法、JS 语法与 ipk 结构校验。
+
