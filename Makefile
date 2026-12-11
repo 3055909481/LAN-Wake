@@ -19,6 +19,7 @@ define Package/$(PKG_NAME)/postinst
 	chmod 755 /usr/libexec/lan-wake-update-mac-vendors.sh 2>/dev/null
 	chmod 755 /usr/libexec/rpcd/lan-wake 2>/dev/null
 	chmod 755 /usr/libexec/lan-wake-scheduler 2>/dev/null
+	chmod 755 /usr/libexec/lan-wake-online 2>/dev/null
 	chmod 755 /etc/uci-defaults/90_luci-app-lan-wake 2>/dev/null
 	chmod 755 /etc/uci-defaults/91_lan_wake_schedule_migrate 2>/dev/null
 	[ -x /etc/uci-defaults/90_luci-app-lan-wake ] && /etc/uci-defaults/90_luci-app-lan-wake

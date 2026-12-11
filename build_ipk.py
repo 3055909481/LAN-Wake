@@ -75,6 +75,7 @@ def add_tree(tar, base):
             "etc/uci-defaults/91_lan_wake_schedule_migrate",
             "usr/libexec/lan-wake-update-mac-vendors.sh",
             "usr/libexec/lan-wake-scheduler",
+            "usr/libexec/lan-wake-online",
             "usr/libexec/rpcd/lan-wake",
         }:
             mode = 0o755
@@ -118,6 +119,7 @@ def main():
         "[ -f /usr/libexec/lan-wake-update-mac-vendors.sh ] && chmod 755 /usr/libexec/lan-wake-update-mac-vendors.sh\n"
         "[ -f /usr/libexec/rpcd/lan-wake ] && chmod 755 /usr/libexec/rpcd/lan-wake\n"
         "[ -f /usr/libexec/lan-wake-scheduler ] && chmod 755 /usr/libexec/lan-wake-scheduler\n"
+        "[ -f /usr/libexec/lan-wake-online ] && chmod 755 /usr/libexec/lan-wake-online\n"
         "[ -f /etc/uci-defaults/90_luci-app-lan-wake ] && chmod 755 /etc/uci-defaults/90_luci-app-lan-wake\n"
         "[ -f /etc/uci-defaults/91_lan_wake_schedule_migrate ] && chmod 755 /etc/uci-defaults/91_lan_wake_schedule_migrate\n"
         "[ -x /etc/uci-defaults/90_luci-app-lan-wake ] && /etc/uci-defaults/90_luci-app-lan-wake\n"

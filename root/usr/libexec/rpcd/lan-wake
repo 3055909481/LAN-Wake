@@ -16,6 +16,7 @@ CRON_BEGIN="# lan-wake scheduler begin"
 CRON_END="# lan-wake scheduler end"
 SCHED_LOG="$RUNDIR/schedule.log"
 SCHEDULER="/usr/libexec/lan-wake-scheduler"
+ONLINE_CHECK="/usr/libexec/lan-wake-online"
 
 ok() {
 	json_init
@@ -399,7 +400,7 @@ json_device() {
 }
 
 calc_status() {
-	local s="$1" current stored pending pending_since timeout n last_seen last_checked failed_since
+	local s="$1" stored pending pending_since timeout n last_seen
 	n="$(now)"
 	stored="$(uci -q get "$CONFIG.$s.status")"
 	pending="$(uci -q get "$CONFIG.$s.pending_status")"
@@ -413,16 +414,30 @@ calc_status() {
 		fi
 		uci -q delete "$CONFIG.$s.pending_status"
 		uci -q delete "$CONFIG.$s.pending_since"
+		last_seen="$(uci -q get "$CONFIG.$s.last_seen_at")"
+		if [ -n "$last_seen" ] && [ $((n - last_seen)) -le 60 ]; then
+			stored="unknown"
+		else
+			stored="offline"
+		fi
+		uci -q set "$CONFIG.$s.status=$stored"
 		commit_cfg >/dev/null
 	fi
 	[ -n "$stored" ] && echo "$stored" || echo unchecked
 }
 
 check_device_raw() {
-	local s="$1" ip
+	local s="$1" ip mac verify_mac
 	ip="$(uci -q get "$CONFIG.$s.ip")"
 	[ -n "$ip" ] || return 1
-	ping -c 1 -W 2 "$ip" >/dev/null 2>&1
+	mac="$(uci -q get "$CONFIG.$s.mac")"
+	verify_mac="$(uci -q get "$CONFIG.settings.verify_mac")"
+	[ -n "$verify_mac" ] || verify_mac=1
+	if [ -x "$ONLINE_CHECK" ]; then
+		"$ONLINE_CHECK" "$ip" "$mac" "$verify_mac" >/dev/null 2>&1
+	else
+		ping -c 1 -W 2 "$ip" >/dev/null 2>&1
+	fi
 }
 
 check_and_update() {
@@ -1196,7 +1211,7 @@ get_settings() {
 	json_add_boolean success 1
 	json_add_string message "操作成功"
 	json_add_object data
-	for opt in interface check_interval unknown_time offline_time wake_check_interval wake_timeout default_broadcast default_port auto_check schedule_master catchup_window schedule_log_size; do
+	for opt in interface check_interval unknown_time offline_time wake_check_interval wake_timeout default_broadcast default_port auto_check verify_mac schedule_master catchup_window schedule_log_size; do
 		val="$(uci -q get "$CONFIG.settings.$opt")"
 		if [ "$opt" = "default_broadcast" ] && { [ -z "$val" ] || [ "$val" = "192.168.1.255" ]; }; then
 			[ -n "$auto_broadcast" ] && val="$auto_broadcast"
@@ -1210,7 +1225,7 @@ get_settings() {
 update_settings() {
 	read_input
 	local opt val
-	for opt in interface check_interval unknown_time offline_time wake_check_interval wake_timeout default_broadcast default_port auto_check schedule_master catchup_window schedule_log_size; do
+	for opt in interface check_interval unknown_time offline_time wake_check_interval wake_timeout default_broadcast default_port auto_check verify_mac schedule_master catchup_window schedule_log_size; do
 		json_get_var val "$opt"
 		[ -n "$val" ] && uci -q set "$CONFIG.settings.$opt=$val"
 	done

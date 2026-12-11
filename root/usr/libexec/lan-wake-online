@@ -1,0 +1,32 @@
+#!/bin/sh
+# LAN-Wake 在线判定：ping 目标 IP，并可选通过 ARP 表校验 MAC。
+# 用法：lan-wake-online <ip> [mac] [verify_mac=1]
+# 退出码 0 表示在线，非 0 表示不在线。
+
+ip="$1"
+expect_mac="$2"
+verify_mac="${3:-1}"
+
+[ -n "$ip" ] || exit 1
+
+ping -c 1 -W 2 "$ip" >/dev/null 2>&1 || exit 1
+
+# 关闭 MAC 校验时退化为纯 ping 判定
+[ "$verify_mac" = "1" ] || exit 0
+[ -n "$expect_mac" ] || exit 0
+
+normalize_mac_addr() {
+	printf '%s' "$1" | tr 'abcdef-' 'ABCDEF:'
+}
+
+expect_mac="$(normalize_mac_addr "$expect_mac")"
+arp_file="${LAN_WAKE_ARP_FILE:-/proc/net/arp}"
+[ -r "$arp_file" ] || exit 0
+
+arp_mac="$(awk -v target="$ip" '$1 == target && $3 ~ /^0x[26]$/ { print $4; exit }' "$arp_file" 2>/dev/null)"
+arp_mac="$(normalize_mac_addr "$arp_mac")"
+
+# ping 成功但 ARP 无有效条目时，按不在线处理，避免 IP 冲突误判
+[ -n "$arp_mac" ] || exit 1
+[ "$arp_mac" != "00:00:00:00:00:00" ] || exit 1
+[ "$arp_mac" = "$expect_mac" ]

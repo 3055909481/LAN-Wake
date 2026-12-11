@@ -46,6 +46,7 @@ var state = {
 	timer: null,
 	wakeTimer: null,
 	uiTimer: null,
+	initialCheckDone: false,
 	refreshing: false,
 	draggingId: null,
 	backendRetry: null,
@@ -1565,8 +1566,13 @@ function showSettingsModal(root) {
 		E('span', {}, '启用定时检测'),
 		checkboxInput('auto_check', s.auto_check !== '0')
 	]);
+	var macCheckToggle = E('label', { 'class': 'lw-settings-auto-check' }, [
+		E('span', {}, '校验设备 MAC（防止 IP 冲突误判在线）'),
+		checkboxInput('verify_mac', s.verify_mac !== '0')
+	]);
 	var body = E('div', { 'class': 'lw-modal-form' }, [
 		autoCheckToggle,
+		macCheckToggle,
 		field('interface', '默认接口', s.interface || 'br-lan', 'text'),
 		field('default_broadcast', '默认广播地址', s.default_broadcast || '192.168.1.255', 'text'),
 		field('default_port', '默认 WOL 端口', s.default_port || '9', 'number'),
@@ -2099,6 +2105,10 @@ return view.extend({
 		applyLoadedData(data);
 		renderBody(root);
 		startTimers(root);
+		if (!state.initialCheckDone && state.devices.length && state.settings.auto_check !== '0') {
+			state.initialCheckDone = true;
+			window.setTimeout(function() { refreshStatus(root, null); }, 0);
+		}
 		return root;
 	},
 

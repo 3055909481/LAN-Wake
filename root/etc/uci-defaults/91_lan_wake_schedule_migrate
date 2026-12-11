@@ -12,6 +12,7 @@ set_default() {
 }
 
 set_default schedule_master 1
+set_default verify_mac 1
 set_default catchup_window 30
 set_default schedule_log_size 50
 

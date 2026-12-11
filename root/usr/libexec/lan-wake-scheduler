@@ -5,11 +5,23 @@ CFG_FILE="/etc/config/lan_wake"
 RUNDIR="/tmp/lan-wake"
 LOG_FILE="$RUNDIR/schedule.log"
 LOCK_DIR="$RUNDIR/scheduler.lock"
+ONLINE_CHECK="/usr/libexec/lan-wake-online"
 
 . /lib/functions.sh
 
 now_s() {
 	date +%s
+}
+
+device_online() {
+	local ip="$1" mac="$2" verify_mac
+	verify_mac="$(uci -q get "$CONFIG.settings.verify_mac")"
+	[ -n "$verify_mac" ] || verify_mac=1
+	if [ -x "$ONLINE_CHECK" ]; then
+		"$ONLINE_CHECK" "$ip" "$mac" "$verify_mac" >/dev/null 2>&1
+	else
+		ping -c 1 -W 2 "$ip" >/dev/null 2>&1
+	fi
 }
 
 log_schedule() {
@@ -154,9 +166,10 @@ schedule_due() {
 }
 
 verify_schedule() {
-	local s="$1" key="$2" manual="$3" dev ip timeout retry interval elapsed tries
+	local s="$1" key="$2" manual="$3" dev ip mac timeout retry interval elapsed tries
 	dev="$(uci -q get "$CONFIG.$s.device")"
 	ip="$(uci -q get "$CONFIG.$dev.ip")"
+	mac="$(uci -q get "$CONFIG.$dev.mac")"
 	timeout="$(uci -q get "$CONFIG.$s.verify_timeout")"
 	[ -n "$timeout" ] || timeout=300
 	retry="$(uci -q get "$CONFIG.$s.retry")"
@@ -174,7 +187,7 @@ verify_schedule() {
 	elapsed=0
 	tries=0
 	while [ "$elapsed" -lt "$timeout" ]; do
-		if ping -c 1 -W 2 "$ip" >/dev/null 2>&1; then
+		if device_online "$ip" "$mac"; then
 			ubus call lan-wake check_status "{\"payload\":{\"id\":\"$dev\"}}" >/dev/null 2>&1
 			record_result "$s" "success" "设备已上线（$ip）" "$key" "$manual"
 			log_schedule "ok" "$s" "设备 $ip 已上线"
@@ -201,15 +214,15 @@ verify_schedule() {
 }
 
 execute_schedule() {
-	local s="$1" key="$2" manual="$3" dev skip enabled verify
+	local s="$1" key="$2" manual="$3" dev skip enabled verify ip mac
 	dev="$(uci -q get "$CONFIG.$s.device")"
 	skip="$(uci -q get "$CONFIG.$s.skip_if_online")"
 	verify="$(uci -q get "$CONFIG.$s.verify")"
 
 	if [ "$skip" = "1" ]; then
-		local ip
 		ip="$(uci -q get "$CONFIG.$dev.ip")"
-		if [ -n "$ip" ] && ping -c 1 -W 2 "$ip" >/dev/null 2>&1; then
+		mac="$(uci -q get "$CONFIG.$dev.mac")"
+		if [ -n "$ip" ] && device_online "$ip" "$mac"; then
 			record_result "$s" "skipped" "设备已在线，跳过唤醒" "$key" "$manual"
 			log_schedule "skip" "$s" "设备 $ip 已在线，跳过"
 			return 0
