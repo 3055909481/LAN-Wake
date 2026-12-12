@@ -12,15 +12,16 @@
 - 许可证元数据统一为 GPL-3.0，与仓库 `LICENSE` 一致。
 - r8：定时任务中心界面与高保真原型对齐，修复 LuCI 主题覆盖标题字号与按钮样式的问题，统计卡、工具栏、分组头、任务行和关于区样式统一。
 - r9：在线检测增加 ARP/MAC 校验，修复 IP 被其他设备占用时误判在线；定时任务跳过逻辑同步使用该判定，页面首次加载主动刷新状态。
+- r10：新增「执行日志」页面，集中展示 cron/调度状态、任务执行摘要与全部日志，支持级别筛选、搜索和刷新，便于排查定时未触发问题。
 
 ## 安装包
 
-`dist/luci-app-lan-wake_1.2.0-r9_all.ipk`
+`dist/luci-app-lan-wake_1.2.0-r10_all.ipk`
 
 校验：
 
 ```sh
-sha256sum luci-app-lan-wake_1.2.0-r9_all.ipk
+sha256sum luci-app-lan-wake_1.2.0-r10_all.ipk
 ```
 
 发布包由 GitHub Actions 使用 OpenWrt SDK 构建，具体哈希以 Release 附件 `SHA256SUMS` 为准。
@@ -32,10 +33,10 @@ sha256sum luci-app-lan-wake_1.2.0-r9_all.ipk
 cp /etc/config/lan_wake /tmp/lan_wake.bak.$(date +%s)
 
 # 2. 上传 ipk 到路由器 /tmp 后安装（覆盖升级）
-opkg install /tmp/luci-app-lan-wake_1.2.0-r9_all.ipk
+opkg install /tmp/luci-app-lan-wake_1.2.0-r10_all.ipk
 
 # 已安装同版本、需要强制重装时
-opkg install --force-reinstall /tmp/luci-app-lan-wake_1.2.0-r9_all.ipk
+opkg install --force-reinstall /tmp/luci-app-lan-wake_1.2.0-r10_all.ipk
 
 # 3. 重启相关服务并清 LuCI 缓存
 /etc/init.d/rpcd restart
