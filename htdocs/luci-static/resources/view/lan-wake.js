@@ -25,6 +25,7 @@ var callDeleteSchedule = rpc.declare({ object: 'lan-wake', method: 'delete_sched
 var callToggleSchedule = rpc.declare({ object: 'lan-wake', method: 'toggle_schedule', params: [ 'payload' ] });
 var callRunSchedule = rpc.declare({ object: 'lan-wake', method: 'run_schedule', params: [ 'payload' ] });
 var callScheduleLogs = rpc.declare({ object: 'lan-wake', method: 'get_schedule_logs', params: [ 'payload' ] });
+var callScheduleStatus = rpc.declare({ object: 'lan-wake', method: 'get_schedule_status' });
 
 var state = {
 	devices: [],
@@ -43,6 +44,10 @@ var state = {
 	scheduleFilter: '',
 	scheduleDevice: '',
 	scheduleSearchTimer: null,
+	logFilter: 'all',
+	logQuery: '',
+	logLines: [],
+	logStatus: {},
 	timer: null,
 	wakeTimer: null,
 	uiTimer: null,
@@ -818,11 +823,17 @@ function validateDevice(data) {
 }
 
 function reload(root) {
-	return Promise.all([ callList(), callDeps(), callSettings(), loadSchedulesSafe() ]).then(function(res) {
+	return Promise.all([
+		callList(), callDeps(), callSettings(), loadSchedulesSafe(),
+		callScheduleStatus().catch(function() { return { success: true, data: {} }; }),
+		callScheduleLogs({ limit: 1000 }).catch(function() { return { success: true, data: { items: [] } }; })
+	]).then(function(res) {
 		state.devices = sortDevices((res[0].data && res[0].data.devices) || []);
 		state.deps = res[1].data || {};
 		state.settings = res[2].data || {};
-				state.schedules = (res[3] && res[3].data && res[3].data.schedules) || [];
+		state.schedules = (res[3] && res[3].data && res[3].data.schedules) || [];
+		state.logStatus = (res[4] && res[4].data) || {};
+		state.logLines = (res[5] && res[5].data && res[5].data.items) || [];
 		if (root) {
 			if (state.modalOpen) {
 				state.modalRoot = root;
@@ -837,7 +848,11 @@ function reload(root) {
 }
 
 function loadData() {
-	return Promise.all([ callList(), callDeps(), callSettings(), loadSchedulesSafe() ]).then(function(res) {
+	return Promise.all([
+		callList(), callDeps(), callSettings(), loadSchedulesSafe(),
+		callScheduleStatus().catch(function() { return { success: true, data: {} }; }),
+		callScheduleLogs({ limit: 1000 }).catch(function() { return { success: true, data: { items: [] } }; })
+	]).then(function(res) {
 		return { ok: true, data: res };
 	}).catch(function(err) {
 		return { ok: false, error: err };
@@ -849,7 +864,9 @@ function applyLoadedData(data) {
 	state.devices = sortDevices((res[0].data && res[0].data.devices) || []);
 	state.deps = res[1].data || {};
 	state.settings = res[2].data || {};
-				state.schedules = (res[3] && res[3].data && res[3].data.schedules) || [];
+	state.schedules = (res[3] && res[3].data && res[3].data.schedules) || [];
+	state.logStatus = (res[4] && res[4].data) || {};
+	state.logLines = (res[5] && res[5].data && res[5].data.items) || [];
 	state.backendRetryCount = 0;
 }
 
@@ -1618,7 +1635,8 @@ function headerTabs(root) {
 			E('h2', {}, '局域网设备唤醒'),
 			E('div', { 'class': 'lw-page-tabs' }, [
 				tabBtn('devices', '设备管理', state.devices.length),
-				tabBtn('schedules', '定时任务', state.schedules.length)
+				tabBtn('schedules', '定时任务', state.schedules.length),
+				tabBtn('logs', '执行日志', state.logLines.length)
 			])
 		])
 	]);
@@ -1847,6 +1865,117 @@ function scheduleSection(root) {
 	]);
 }
 
+function logViewItems() {
+	return (state.logLines || []).map(function(it) {
+		var parts = String(it.line || '').split('\t');
+		return {
+			time: it.time || parts[0] || '',
+			level: String(it.level || parts[1] || 'info').toLowerCase(),
+			task: it.task || parts[2] || '',
+			message: it.message || parts.slice(3).join(' ') || ''
+		};
+	}).reverse();
+}
+
+function logDiagCard(label, value, tone) {
+	return E('div', { 'class': 'lw-log-card ' + (tone || '') }, [
+		E('div', { 'class': 'lw-log-card-label' }, label),
+		E('div', { 'class': 'lw-log-card-value' }, value)
+	]);
+}
+
+function logSection(root) {
+	var st = state.logStatus || {};
+	var all = logViewItems();
+	var filter = state.logFilter || 'all';
+	var query = (state.logQuery || '').toLowerCase();
+	var shown = all.filter(function(it) {
+		if (filter !== 'all' && it.level !== filter && !(filter === 'fail' && it.level === 'error'))
+			return false;
+		return !query || (it.task + ' ' + it.message).toLowerCase().indexOf(query) >= 0;
+	});
+	var levels = [
+		[ 'all', '全部日志' ], [ 'wake', '唤醒记录' ], [ 'ok', '成功' ],
+		[ 'fail', '失败' ], [ 'skip', '跳过' ], [ 'retry', '重试' ], [ 'warn', '警告' ]
+	];
+	var levelSelect = E('select', {
+		change: function(ev) { state.logFilter = ev.target.value; renderBody(root); }
+	}, levels.map(function(item) {
+		return E('option', { value: item[0], selected: filter === item[0] }, item[1]);
+	}));
+	var searchInput = E('input', {
+		type: 'search',
+		placeholder: '搜索任务 ID 或日志内容',
+		value: state.logQuery || '',
+		input: function(ev) { state.logQuery = ev.target.value; renderBody(root); }
+	});
+	var refreshBtn = E('button', {
+		'class': 'btn',
+		click: function(ev) { ev.currentTarget.disabled = true; reload(root); }
+	}, '刷新日志');
+
+	var diag = E('div', { 'class': 'lw-log-diag' }, [
+		logDiagCard('路由时间', st.router_time || '未知', 'neutral'),
+		logDiagCard('定时任务总开关', st.master === '1' ? '已开启' : '已关闭', st.master === '1' ? 'ok' : 'bad'),
+		logDiagCard('cron 心跳', st.cron ? '已安装' : '未安装', st.cron ? 'ok' : 'bad'),
+		logDiagCard('调度脚本', st.scheduler_ok ? '就绪' : '缺失', st.scheduler_ok ? 'ok' : 'bad'),
+		logDiagCard('在线检测脚本', st.online_check_ok ? '就绪' : '缺失', st.online_check_ok ? 'ok' : 'bad'),
+		logDiagCard('日志文件', st.log_file || '/tmp/lan-wake/schedule.log', 'neutral')
+	]);
+
+	var tasks = st.tasks || [];
+	var taskRows = tasks.length ? tasks.map(function(t) {
+		var scheduled = state.schedules.filter(function(x) { return x.id === t.id; })[0];
+		return E('div', { 'class': 'lw-log-task-row' }, [
+			E('span', {}, scheduled ? scheduled.name : (t.name || t.id)),
+			E('span', {}, t.time || '--:--'),
+			E('span', {}, t.enabled === '0' ? '已停用' : '已启用'),
+			E('span', {}, t.last_result || '未执行'),
+			E('span', {}, t.last_run_key || '—'),
+			E('span', {}, t.last_message || '')
+		]);
+	}) : [ E('div', { 'class': 'lw-log-task-row lw-log-task-empty' }, '暂无定时任务') ];
+	var taskTable = E('div', { 'class': 'lw-log-task-table' }, [
+		E('div', { 'class': 'lw-log-task-head' }, [
+			E('span', {}, '任务'), E('span', {}, '时间'), E('span', {}, '状态'),
+			E('span', {}, '上次结果'), E('span', {}, '执行键'), E('span', {}, '说明')
+		])
+	].concat(taskRows));
+
+	var rows = shown.length ? shown.map(function(it) {
+		var level = it.level || 'info';
+		return E('div', { 'class': 'lw-log-line lw-log-' + level }, [
+			E('span', { 'class': 'lw-log-time' }, it.time),
+			E('span', { 'class': 'lw-log-level' }, level),
+			E('span', { 'class': 'lw-log-task' }, it.task || '—'),
+			E('span', { 'class': 'lw-log-msg' }, it.message || it.line || '')
+		]);
+	}) : [ E('div', { 'class': 'lw-log-empty' }, [
+		E('h3', {}, '没有匹配的日志'),
+		E('p', {}, '若任务到点未执行，请检查上方 cron 心跳与总开关；也可点击刷新重新读取。')
+	]) ];
+	var logTable = E('div', { 'class': 'lw-log-table' }, [
+		E('div', { 'class': 'lw-log-head' }, [
+			E('span', {}, '时间'), E('span', {}, '级别'), E('span', {}, '任务 ID'), E('span', {}, '内容')
+		])
+	].concat(rows));
+
+	return E('div', { 'class': 'lw-log-page' }, [
+		diag,
+		E('h3', { 'class': 'lw-log-title' }, '任务执行摘要'),
+		taskTable,
+		E('h3', { 'class': 'lw-log-title' }, '全部执行日志 · 最近 ' + all.length + ' 条'),
+		E('div', { 'class': 'lw-log-toolbar' }, [
+			levelSelect,
+			searchInput,
+			E('span', { 'class': 'lw-log-count' }, '显示 ' + shown.length + ' / ' + all.length + ' 条'),
+			refreshBtn
+		]),
+		logTable,
+		E('p', { 'class': 'lw-log-hint' }, '日志仅显示插件保留的最近记录；可在设置中调高「执行记录保留条数」以保留更多历史。')
+	]);
+}
+
 function scheduleValidate(p) {
 	if (!p.device)
 		return '请选择目标设备';
@@ -2009,7 +2138,7 @@ function showLogsModal(schedule, root) {
 			E('button', { 'class': 'btn', click: function() { closeModal(root); } }, '关闭')
 		])
 	], 'lw-modal lw-log-modal');
-	callScheduleLogs({ limit: 200 }).then(function(res) {
+	callScheduleLogs({ limit: 1000 }).then(function(res) {
 		apiError(res, '读取执行记录失败');
 		var items = (res.data && res.data.items) || [];
 		var lines = items.map(function(it) { return it.line || ''; }).filter(function(line) {
@@ -2043,7 +2172,7 @@ function renderBody(root) {
 		E('style', {}, css()),
 		headerTabs(root),
 		dependencyBanner(),
-		state.tab === 'schedules' ? scheduleSection(root) : deviceSection(root),
+		state.tab === 'schedules' ? scheduleSection(root) : (state.tab === 'logs' ? logSection(root) : deviceSection(root)),
 		aboutSection(state.tab === 'schedules')
 	]);
 	root.innerHTML = '';
@@ -2088,7 +2217,11 @@ function css() {
 	'.lan-wake:not(.lan-wake-dark) .lw-task{background:#fff!important;border:1px solid #e6eaf3!important}.lan-wake:not(.lan-wake-dark) .lw-task:before{background:#dfe6f2!important}.lan-wake:not(.lan-wake-dark) .lw-task.is-online:before{background:#00966B!important}.lan-wake:not(.lan-wake-dark) .lw-task.is-once:before{background:#F1A429!important}.lan-wake:not(.lan-wake-dark) .lw-task.is-paused:before{background:#c8cedb!important}.lan-wake:not(.lan-wake-dark) .lw-task.is-paused{background:#fbfcfe!important}.lan-wake:not(.lan-wake-dark) .lw-task-time b{color:#1f1b4d!important}.lan-wake:not(.lan-wake-dark) .lw-task-time span{color:#6f67e0!important;background:#f3f1ff!important}.lan-wake:not(.lan-wake-dark) .lw-task.is-once .lw-task-time span{color:#b45309!important;background:#fff7ed!important}.lan-wake:not(.lan-wake-dark) .lw-task.is-paused .lw-task-time span{color:#98a2b3!important;background:#f2f4f7!important}.lan-wake:not(.lan-wake-dark) .lw-task-ico{background:#f1f4fb!important;color:#5b6475!important}.lan-wake:not(.lan-wake-dark) .lw-task-ico.online{background:rgba(0,150,107,.10)!important;color:#00966B!important}.lan-wake:not(.lan-wake-dark) .lw-task-ico.once{background:rgba(241,164,41,.14)!important;color:#c47a00!important}.lan-wake:not(.lan-wake-dark) .lw-task-name{color:#101828!important}.lan-wake:not(.lan-wake-dark) .lw-task-sub{color:#98a2b3!important}.lan-wake:not(.lan-wake-dark) .lw-task-rule{color:#667085!important}.lan-wake:not(.lan-wake-dark) .lw-task-lbl,.lan-wake:not(.lan-wake-dark) .lw-task-hint{color:#98a2b3!important}.lan-wake:not(.lan-wake-dark) .lw-task-next b{color:#1f2a44!important}.lan-wake:not(.lan-wake-dark) .lw-task-pill.success{color:#00805f!important;background:#e8f7f1!important}.lan-wake:not(.lan-wake-dark) .lw-task-pill.failed{color:#b42318!important;background:#fef3f2!important}.lan-wake:not(.lan-wake-dark) .lw-task-pill.skipped,.lan-wake:not(.lan-wake-dark) .lw-task-pill.paused{color:#667085!important;background:#f2f4f7!important}.lan-wake:not(.lan-wake-dark) .lw-task-pill.idle{color:#b45309!important;background:#fff7ed!important}.lan-wake:not(.lan-wake-dark) .lw-task-pill.pending{color:#155eef!important;background:#eff4ff!important}.lan-wake:not(.lan-wake-dark) .lw-task-switch .lw-switch-ui{background:#d7deea!important}.lan-wake:not(.lan-wake-dark) .lw-task-switch input:checked+.lw-switch-ui{background:#6f67e0!important}' +
 	'.lan-wake:not(.lan-wake-dark) .lw-task-actions .btn{background:#fff!important;border:1px solid #d7deea!important;color:#1f2a44!important}.lan-wake:not(.lan-wake-dark) .lw-task-actions .lw-wake-btn{border-color:#b7e4d3!important;color:#00805f!important;background:#fbfffd!important}.lan-wake:not(.lan-wake-dark) .lw-task-actions .lw-sched-del{border-color:#fecaca!important;color:#b42318!important;background:#fffafa!important}' +
 	'.lan-wake:not(.lan-wake-dark) .lw-about{background:#fff!important;border:1px solid #d9e0ea!important}.lan-wake:not(.lan-wake-dark) .lw-about-title,.lan-wake:not(.lan-wake-dark) .lw-about-left,.lan-wake:not(.lan-wake-dark) .lw-about-right{color:#344054!important}.lan-wake:not(.lan-wake-dark) .lw-about a,.lan-wake:not(.lan-wake-dark) .lw-about-linklike{color:#6f67e0!important}' +
-	'@media (max-width:1180px){.lan-wake .lw-task{grid-template-columns:78px minmax(0,1fr) 148px 104px 40px 206px!important;gap:12px!important}.lan-wake .lw-sched-toolbar>select{flex-basis:140px!important;width:140px!important}}@media (max-width:980px){.lan-wake .lw-task{grid-template-columns:72px minmax(0,1fr) 146px 40px 206px!important}.lan-wake .lw-task-last{display:none!important}.lan-wake .lw-sched-page .lw-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}}@media (max-width:760px){.lan-wake .lw-sched-toolbar{flex-wrap:wrap!important}.lan-wake .lw-sched-search{flex:1 1 100%!important}.lan-wake .lw-task{grid-template-columns:1fr!important;gap:8px!important}.lan-wake .lw-task-time{border-right:0!important;padding-right:0!important}.lan-wake .lw-task-actions{justify-content:flex-start!important}}'
+	'@media (max-width:1180px){.lan-wake .lw-task{grid-template-columns:78px minmax(0,1fr) 148px 104px 40px 206px!important;gap:12px!important}.lan-wake .lw-sched-toolbar>select{flex-basis:140px!important;width:140px!important}}@media (max-width:980px){.lan-wake .lw-task{grid-template-columns:72px minmax(0,1fr) 146px 40px 206px!important}.lan-wake .lw-task-last{display:none!important}.lan-wake .lw-sched-page .lw-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}}@media (max-width:760px){.lan-wake .lw-sched-toolbar{flex-wrap:wrap!important}.lan-wake .lw-sched-search{flex:1 1 100%!important}.lan-wake .lw-task{grid-template-columns:1fr!important;gap:8px!important}.lan-wake .lw-task-time{border-right:0!important;padding-right:0!important}.lan-wake .lw-task-actions{justify-content:flex-start!important}}' +
+	'.lw-log-page .lw-log-diag{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}.lw-log-card{background:#fff;border:1px solid #d9e0ea;border-radius:8px;padding:12px 14px;box-shadow:0 1px 3px rgba(15,23,42,.04)}.lw-log-card-label{font-size:12px;color:#667085;margin-bottom:6px}.lw-log-card-value{font-size:14px;font-weight:800;color:#1f1b4d;word-break:break-all}.lw-log-card.ok .lw-log-card-value{color:#00805f}.lw-log-card.bad .lw-log-card-value{color:#b42318}.lw-log-title{font-size:15px;color:#1f1b4d;font-weight:800;margin:18px 0 10px}' +
+	'.lw-log-task-table,.lw-log-table{border:1px solid #e5eaf3;border-radius:10px;background:#fff;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.04)}.lw-log-task-head,.lw-log-task-row{display:grid;grid-template-columns:1.2fr .6fr .6fr .8fr 1fr 1.6fr;gap:10px;padding:9px 14px;border-top:1px solid #eef2f7;font-size:12px;align-items:center}.lw-log-task-head,.lw-log-head{border-top:0;background:#f8fafc;color:#667085;font-weight:800}.lw-log-task-row span,.lw-log-msg,.lw-log-task{overflow:hidden;text-overflow:ellipsis}.lw-log-task-empty{grid-column:1/-1;color:#98a2b3;text-align:center;padding:18px}' +
+	'.lw-log-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:12px}.lw-log-toolbar input,.lw-log-toolbar select{height:42px;min-height:42px;box-sizing:border-box;border:1px solid #d7deea;border-radius:8px;background:#fff;color:#344054;padding:0 12px}.lw-log-toolbar select{width:150px}.lw-log-toolbar input{flex:0 0 300px}.lw-log-count{color:#667085;font-size:12px}.lw-log-toolbar .btn{margin-left:auto;height:42px}.lw-log-hint{color:#98a2b3;font-size:12px;margin-top:10px}.lw-log-head,.lw-log-line{display:grid;grid-template-columns:170px 80px 140px minmax(0,1fr);gap:10px;padding:9px 14px;border-top:1px solid #eef2f7;font-size:12px;align-items:center}.lw-log-line:first-of-type{border-top:0}.lw-log-time{color:#98a2b3;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.lw-log-level{font-weight:800;text-transform:uppercase}.lw-log-task{color:#155eef;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.lw-log-msg{color:#344054;word-break:break-word}.lw-log-ok .lw-log-level{color:#00805f}.lw-log-fail .lw-log-level,.lw-log-error .lw-log-level{color:#b42318}.lw-log-skip .lw-log-level,.lw-log-warn .lw-log-level{color:#b45309}.lw-log-retry .lw-log-level{color:#6f67e0}.lw-log-wake .lw-log-level{color:#155eef}.lw-log-empty{padding:40px 16px;text-align:center;color:#667085}.lw-log-empty h3{margin:0 0 8px;color:#1f1b4d}.lw-log-empty p{margin:0}' +
+	'.lan-wake-dark-page .lw-log-card,.lan-wake-dark-page .lw-log-task-table,.lan-wake-dark-page .lw-log-table{background:var(--ls-panel)!important;border-color:var(--ls-border)!important}.lan-wake-dark-page .lw-log-card-label,.lan-wake-dark-page .lw-log-count,.lan-wake-dark-page .lw-log-hint{color:#b8c0cc!important}.lan-wake-dark-page .lw-log-card-value,.lan-wake-dark-page .lw-log-title,.lan-wake-dark-page .lw-log-empty h3{color:#e5e7eb!important}.lan-wake-dark-page .lw-log-head,.lan-wake-dark-page .lw-log-task-head{background:var(--ls-panel-soft)!important;color:#CCCCCC!important}.lan-wake-dark-page .lw-log-line,.lan-wake-dark-page .lw-log-task-row{border-color:var(--ls-border)!important}.lan-wake-dark-page .lw-log-msg,.lan-wake-dark-page .lw-log-task{color:#d0d5dd!important}@media (max-width:1100px){.lw-log-diag{grid-template-columns:repeat(2,minmax(0,1fr))!important}.lw-log-toolbar input{flex:1 1 auto}.lw-log-head,.lw-log-line{grid-template-columns:140px 70px 110px minmax(0,1fr)}}@media (max-width:760px){.lw-log-diag{grid-template-columns:1fr!important}.lw-log-toolbar{flex-wrap:wrap}.lw-log-toolbar .btn{margin-left:0}.lw-log-head{display:none}.lw-log-line{grid-template-columns:1fr;gap:4px}.lw-log-task-head{display:none}.lw-log-task-row{grid-template-columns:1fr;gap:4px}}'
 }
 
 return view.extend({

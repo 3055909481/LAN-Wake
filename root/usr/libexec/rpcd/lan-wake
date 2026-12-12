@@ -1183,9 +1183,9 @@ get_schedule_logs() {
 	read_input
 	local limit line
 	json_get_var limit limit
-	[ -n "$limit" ] || limit=50
-	valid_port "$limit" >/dev/null 2>&1 || limit=50
-	[ "$limit" -le 200 ] 2>/dev/null || limit=200
+	[ -n "$limit" ] || limit=200
+	valid_port "$limit" >/dev/null 2>&1 || limit=200
+	[ "$limit" -le 1000 ] 2>/dev/null || limit=1000
 	json_init
 	json_add_boolean success 1
 	json_add_string message "操作成功"
@@ -1195,9 +1195,55 @@ get_schedule_logs() {
 		tail -n "$limit" "$SCHED_LOG" 2>/dev/null | while IFS= read -r line; do
 			json_add_object
 			json_add_string line "$line"
+			json_add_string time "$(printf '%s' "$line" | cut -f1)"
+			json_add_string level "$(printf '%s' "$line" | cut -f2)"
+			json_add_string task "$(printf '%s' "$line" | cut -f3)"
+			json_add_string message "$(printf '%s' "$line" | cut -f4-)"
 			json_close_object
 		done
 	fi
+	json_close_array
+	json_close_object
+	json_dump
+}
+
+schedule_status_task() {
+	local s="$1" opt v
+	json_add_object
+	json_add_string id "$s"
+	for opt in name device enabled mode time repeat days date start_date end_date skip_if_online retry verify last_run_key last_run_at last_result last_message; do
+		v="$(uci -q get "$CONFIG.$s.$opt")"
+		json_add_string "$opt" "$v"
+	done
+	json_close_object
+}
+
+get_schedule_status() {
+	local cron_line master scheduler_ok online_check_ok log_count
+	cron_line="$(grep -F "$SCHEDULER tick" "$CRON_FILE" 2>/dev/null | head -n1)"
+	master="$(uci -q get "$CONFIG.settings.schedule_master")"
+	[ -n "$master" ] || master=1
+	scheduler_ok=0
+	[ -x "$SCHEDULER" ] && scheduler_ok=1
+	online_check_ok=0
+	[ -x "$ONLINE_CHECK" ] && online_check_ok=1
+	log_count=0
+	[ -f "$SCHED_LOG" ] && log_count="$(wc -l < "$SCHED_LOG" 2>/dev/null)"
+	[ -n "$log_count" ] || log_count=0
+	json_init
+	json_add_boolean success 1
+	json_add_string message "操作成功"
+	json_add_object data
+	json_add_string router_time "$(date '+%F %T %Z')"
+	json_add_string master "$master"
+	json_add_string cron "$cron_line"
+	json_add_boolean scheduler_ok "$scheduler_ok"
+	json_add_boolean online_check_ok "$online_check_ok"
+	json_add_string log_file "$SCHED_LOG"
+	json_add_string log_count "$log_count"
+	json_add_array tasks
+	config_load "$CONFIG"
+	config_foreach schedule_status_task schedule
 	json_close_array
 	json_close_object
 	json_dump
@@ -1266,7 +1312,8 @@ case "$1" in
 	"delete_schedule": { "payload": "object" },
 	"toggle_schedule": { "payload": "object" },
 	"run_schedule": { "payload": "object" },
-	"get_schedule_logs": { "payload": "object" }
+	"get_schedule_logs": { "payload": "object" },
+	"get_schedule_status": {}
 }
 EOF
 	;;
@@ -1295,6 +1342,7 @@ EOF
 			toggle_schedule) toggle_schedule ;;
 			run_schedule) run_schedule ;;
 			get_schedule_logs) get_schedule_logs ;;
+			get_schedule_status) get_schedule_status ;;
 			*) fail "未知接口" ;;
 		esac
 	;;

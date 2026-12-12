@@ -32,7 +32,7 @@ log_schedule() {
 	size="$(uci -q get "$CONFIG.settings.schedule_log_size")"
 	[ -n "$size" ] || size=50
 	[ "$size" -ge 10 ] 2>/dev/null || size=50
-	[ "$size" -le 200 ] 2>/dev/null || size=200
+	[ "$size" -le 1000 ] 2>/dev/null || size=1000
 	tail -n "$size" "$LOG_FILE" > "$LOG_FILE.tmp" 2>/dev/null && mv "$LOG_FILE.tmp" "$LOG_FILE" 2>/dev/null
 	logger -t lan-wake "[schedule] $level $id $msg" 2>/dev/null
 }

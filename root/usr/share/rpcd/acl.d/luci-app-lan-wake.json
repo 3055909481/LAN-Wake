@@ -15,7 +15,8 @@
 					"get_settings",
 					"list_schedules",
 					"get_schedule",
-					"get_schedule_logs"
+					"get_schedule_logs",
+					"get_schedule_status"
 				]
 			},
 			"uci": [ "lan_wake" ]
